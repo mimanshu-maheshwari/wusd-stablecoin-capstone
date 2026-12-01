@@ -67,5 +67,18 @@ wusd:
     worker:
       enabled: ${WUSD_OUTBOX_WORKER_ENABLED:false}
       poll-ms: 1000
+
   besu:
     rpc-url: ${WUSD_BESU_RPC_URL:http://localhost:8545}
+
+  core-banking:
+    url: ${WUSD_CORE_BANKING_URL:http://localhost:9095}
+    notifier:
+      enabled: ${WUSD_CORE_BANKING_NOTIFIER_ENABLED:false}
+      poll-ms: 1000
+
+  mint:
+    chain-id: ${WUSD_MINT_CHAIN_ID:1337}
+    contract-address: ${WUSD_MINT_CONTRACT:}
+    signer-address: ${WUSD_MINT_SIGNER:}
+    gas-limit: ${WUSD_MINT_GAS_LIMIT:250000}

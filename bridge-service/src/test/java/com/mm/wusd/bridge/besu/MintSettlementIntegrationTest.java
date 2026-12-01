@@ -2,6 +2,7 @@ package com.mm.wusd.bridge.besu;
 
 import com.mm.wusd.bridge.outbox.MintOutboxRepository;
 import com.mm.wusd.bridge.outbox.MintWorkClaim;
+import com.mm.wusd.bridge.settlement.FencedMintFinalizer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +60,9 @@ class MintSettlementIntegrationTest {
   }
 
   @Autowired
+  FencedMintFinalizer finalizer;
+
+  @Autowired
   JdbcTemplate jdbc;
 
   @Autowired
@@ -70,6 +74,7 @@ class MintSettlementIntegrationTest {
   @BeforeEach
   void clean() {
 
+    jdbc.update("DELETE FROM core_banking_settlement_notice");
     jdbc.update("DELETE FROM mint_verification");
     jdbc.update("DELETE FROM signed_transaction_attempt");
     jdbc.update("DELETE FROM signer_nonce_reservation");
@@ -83,6 +88,15 @@ class MintSettlementIntegrationTest {
   private Fixture setupFixture() {
 
     String depositId = "DEP-" + UUID.randomUUID();
+
+    jdbc.update(
+      """
+        INSERT INTO mint_operations (
+            deposit_id, user_id, wallet_address, amount_units,
+            currency, status, payload_hash
+        ) VALUES (?, 'test-user', ?, 250500000, 'USD', 'MINTING', ?)
+        """, depositId, RECIPIENT, "0".repeat(64)
+    );
 
     String key = WusdAbi.depositKey(depositId);
 
@@ -208,6 +222,167 @@ class MintSettlementIntegrationTest {
 
     assertFalse(settlement.recordVerified(fixture.claim(), evidence(fixture)));
     assertEquals(0L, verificationCount());
+  }
+
+  @Test
+  void verifiedMintFinalizesDepositAndCreatesNoticeAtomically() {
+
+    Fixture fixture = setupFixture();
+    var claim = fixture.claim();
+
+    assertTrue(
+      finalizer.finalizeMint(
+        claim,
+        evidence(fixture)
+      )
+    );
+
+    String depositId = jdbc.queryForObject(
+      """
+        SELECT deposit_id
+        FROM mint_outbox
+        WHERE id = ?
+        """,
+      String.class,
+      claim.id()
+    );
+
+    String businessStatus = jdbc.queryForObject(
+      """
+        SELECT status
+        FROM mint_operations
+        WHERE deposit_id = ?
+        """,
+      String.class,
+      depositId
+    );
+
+    assertEquals("MINTED", businessStatus);
+
+    assertEquals(
+      "VERIFIED",
+      jdbc.queryForObject(
+        """
+          SELECT status
+          FROM mint_outbox
+          WHERE id = ?
+          """,
+        String.class,
+        claim.id()
+      )
+    );
+
+    Long noticeCount = jdbc.queryForObject(
+      """
+        SELECT COUNT(*)
+        FROM core_banking_settlement_notice
+        WHERE deposit_id = ?
+          AND status = 'READY'
+        """,
+      Long.class,
+      depositId
+    );
+
+    assertEquals(1L, noticeCount);
+    assertEquals(1L, verificationCount());
+  }
+
+  @Test
+  void staleWorkerCannotFinalizeMint() {
+
+    Fixture fixture = setupFixture();
+    var claim = fixture.claim();
+
+    jdbc.update(
+      """
+        UPDATE mint_outbox
+        SET lease_expires_at =
+            now() - INTERVAL '1 second'
+        WHERE id = ?
+        """,
+      claim.id()
+    );
+
+    assertFalse(
+      finalizer.finalizeMint(
+        claim,
+        evidence(fixture)
+      )
+    );
+
+    assertEquals(0L, verificationCount());
+
+    Long notices = jdbc.queryForObject(
+      """
+        SELECT COUNT(*)
+        FROM core_banking_settlement_notice
+        """,
+      Long.class
+    );
+
+    assertEquals(0L, notices);
+  }
+
+  @Test
+  void noticeInsertFailureRollsBackEntireMintFinalization() {
+
+    Fixture fixture = setupFixture();
+
+    jdbc.execute(
+      """
+        ALTER TABLE core_banking_settlement_notice
+        ADD CONSTRAINT chk_test_reject_notice
+        CHECK (false)
+        """
+    );
+
+    try {
+      assertThrows(
+        org.springframework.dao.DataIntegrityViolationException.class,
+        () -> finalizer.finalizeMint(
+          fixture.claim(),
+          evidence(fixture)
+        )
+      );
+
+      assertEquals(0L, verificationCount());
+
+      assertNotEquals(
+        "MINTED",
+        jdbc.queryForObject(
+          """
+            SELECT m.status
+            FROM mint_operations m
+            JOIN mint_outbox o
+              ON o.deposit_id = m.deposit_id
+            WHERE o.id = ?
+            """,
+          String.class,
+          fixture.claim().id()
+        )
+      );
+
+      assertEquals(
+        "CLAIMED",
+        jdbc.queryForObject(
+          """
+            SELECT status
+            FROM mint_outbox
+            WHERE id = ?
+            """,
+          String.class,
+          fixture.claim().id()
+        )
+      );
+
+    } finally {
+      jdbc.execute(
+        """
+          ALTER TABLE core_banking_settlement_notice
+          DROP CONSTRAINT chk_test_reject_notice
+          """
+      );
+    }
   }
 
   private record Fixture(
