@@ -45,3 +45,31 @@
 
 
 **/cache/
+
+# Append to root .gitignore AFTER reviewing existing rules
+.env
+.env.*
+!.env.wsl.example
+**/out/
+**/cache/
+**/broadcast/
+**/build/
+**/.gradle/
+**/node_modules/
+**/target/
+**/lib.backup/
+# The generated developer-quickstart tree may contain private validator keys and mutable volumes.
+# Keep its entire tree out of Git unless you explicitly build a sanitized config-only export.
+infrastructure/besu/besu-test-network/
+**/keystore/
+**/keystores/
+**/node-data/
+# Script-managed Foundry dependencies are recreated on WSL; do not stage their nested repos.
+/contracts/lib/
+# Local development script settings
+.env.wsl
+.env
+.env.*
+!.env.example
+
+test-reports
