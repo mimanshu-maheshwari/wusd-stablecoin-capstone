@@ -43,3 +43,5 @@
 **/postgres-data/
 **/kafka-data/
 
+
+**/cache/

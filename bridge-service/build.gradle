@@ -27,6 +27,7 @@ dependencies {
   implementation 'org.springframework.boot:spring-boot-starter-kafka'
   implementation 'org.web3j:crypto:4.14.0'
   implementation 'org.web3j:utils:4.14.0'
+  implementation 'org.web3j:abi:4.14.0'
 
   runtimeOnly 'org.flywaydb:flyway-database-postgresql'
   runtimeOnly 'org.postgresql:postgresql'
