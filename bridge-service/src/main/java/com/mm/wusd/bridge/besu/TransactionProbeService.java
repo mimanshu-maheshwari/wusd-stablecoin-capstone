@@ -60,9 +60,9 @@ public class TransactionProbeService {
       return known.isNull() ? "NOT_CURRENTLY_VISIBLE" : "PENDING";
     }
 
-    String status = receipt.path("status").asText();
-    String blockHash = receipt.path("blockHash").asText();
-    String blockNumberHex = receipt.path("blockNumber").asText();
+    String status = receipt.path("status").asString();
+    String blockHash = receipt.path("blockHash").asString();
+    String blockNumberHex = receipt.path("blockNumber").asString();
 
     if (!"0x1".equals(status) && !"0x0".equals(status)) {
 
@@ -77,7 +77,7 @@ public class TransactionProbeService {
       return "RECHECK_REQUIRED";
     }
 
-    String canonicalHash = canonicalBlock.path("hash").asText();
+    String canonicalHash = canonicalBlock.path("hash").asString();
 
     if (!blockHash.equalsIgnoreCase(canonicalHash)) {
       return "RECHECK_REQUIRED";

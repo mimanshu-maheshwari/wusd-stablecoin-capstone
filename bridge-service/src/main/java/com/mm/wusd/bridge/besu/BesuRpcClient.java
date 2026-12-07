@@ -83,23 +83,23 @@ public class BesuRpcClient {
   }
 
   public long chainId() {
-    return hexQuantity(call("eth_chainId", List.of()).asText()).longValueExact();
+    return hexQuantity(call("eth_chainId", List.of()).asString()).longValueExact();
   }
 
   public BigInteger transactionCount(String address, String blockTag) {
-    return hexQuantity(call("eth_getTransactionCount", List.of(address, blockTag)).asText());
+    return hexQuantity(call("eth_getTransactionCount", List.of(address, blockTag)).asString());
   }
 
   public BigInteger gasPrice() {
-    return hexQuantity(call("eth_gasPrice", List.of()).asText());
+    return hexQuantity(call("eth_gasPrice", List.of()).asString());
   }
 
   public BigInteger balance(String address) {
-    return hexQuantity(call("eth_getBalance", List.of(address, "latest")).asText());
+    return hexQuantity(call("eth_getBalance", List.of(address, "latest")).asString());
   }
 
   public String sendRawTransaction(String signedHex) {
-    return call("eth_sendRawTransaction", List.of(signedHex)).asText();
+    return call("eth_sendRawTransaction", List.of(signedHex)).asString();
   }
 
   public JsonNode transactionByHash(String hash) {

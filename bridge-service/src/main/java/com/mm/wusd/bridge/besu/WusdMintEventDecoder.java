@@ -37,13 +37,13 @@ public final class WusdMintEventDecoder {
       throw new IllegalArgumentException("Invalid MintSettled topics");
     }
 
-    if (!TOPIC0.equalsIgnoreCase(topics.get(0).asText())) {
+    if (!TOPIC0.equalsIgnoreCase(topics.get(0).asString())) {
       throw new IllegalArgumentException("Wrong event signature");
     }
 
-    String depositKey = topics.get(1).asText().toLowerCase(Locale.ROOT);
+    String depositKey = topics.get(1).asString().toLowerCase(Locale.ROOT);
 
-    byte[] recipientWord = Numeric.hexStringToByteArray(topics.get(2).asText());
+    byte[] recipientWord = Numeric.hexStringToByteArray(topics.get(2).asString());
 
     if (recipientWord.length != 32) {
       throw new IllegalArgumentException("Invalid indexed address");
@@ -61,7 +61,7 @@ public final class WusdMintEventDecoder {
       Locale.ROOT);
 
     List<Type> values = FunctionReturnDecoder.decode(
-      log.path("data").asText(),
+      log.path("data").asString(),
       Utils.convert(List.of(
         new TypeReference<Uint256>() {}
       ))
@@ -72,9 +72,9 @@ public final class WusdMintEventDecoder {
     }
 
     return new MintEvent(
-      log.path("address").asText().toLowerCase(Locale.ROOT), depositKey,
+      log.path("address").asString().toLowerCase(Locale.ROOT), depositKey,
       recipient, (BigInteger) values.get(0).getValue(),
-      BesuRpcClient.hexQuantity(log.path("logIndex").asText()).longValueExact()
+      BesuRpcClient.hexQuantity(log.path("logIndex").asString()).longValueExact()
     );
   }
 

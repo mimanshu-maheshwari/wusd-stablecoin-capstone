@@ -101,7 +101,7 @@ public class MintRecoveryOrchestrator {
       }
 
       if (!"0x1".equals(
-        receipt.path("status").asText())) {
+        receipt.path("status").asString())) {
         continue;
       }
 

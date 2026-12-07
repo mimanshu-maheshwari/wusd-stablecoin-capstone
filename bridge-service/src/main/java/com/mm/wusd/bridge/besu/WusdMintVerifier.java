@@ -26,27 +26,27 @@ public class WusdMintVerifier {
     require(!transaction.isNull(), "Transaction not visible");
 
     requireHex(
-      transaction.path("hash").asText(), expected.transactionHash(),
+      transaction.path("hash").asString(), expected.transactionHash(),
       "Transaction hash"
     );
 
     requireHex(
-      transaction.path("from").asText(), expected.signer(),
+      transaction.path("from").asString(), expected.signer(),
       "Transaction signer"
     );
 
     requireHex(
-      transaction.path("to").asText(), expected.contract(),
+      transaction.path("to").asString(), expected.contract(),
       "Transaction destination"
     );
 
     BigInteger nonce = BesuRpcClient.hexQuantity(
-      transaction.path("nonce").asText());
+      transaction.path("nonce").asString());
 
     require(nonce.equals(expected.nonce()), "Transaction nonce mismatch");
 
     BigInteger transferredWei = BesuRpcClient.hexQuantity(
-      transaction.path("value").asText());
+      transaction.path("value").asString());
 
     require(transferredWei.signum() == 0, "Unexpected ETH transfer value");
 
@@ -54,48 +54,48 @@ public class WusdMintVerifier {
       expected.depositKey(), expected.recipient(), expected.amountUnits());
 
     requireHex(
-      transaction.path("input").asText(), expectedCall, "Mint calldata");
+      transaction.path("input").asString(), expectedCall, "Mint calldata");
 
     JsonNode receipt = rpc.receipt(expected.transactionHash());
 
     require(!receipt.isNull(), "Receipt not available");
 
     requireHex(
-      receipt.path("transactionHash").asText(), expected.transactionHash(),
+      receipt.path("transactionHash").asString(), expected.transactionHash(),
       "Receipt transaction hash"
     );
 
     requireHex(
-      receipt.path("to").asText(), expected.contract(), "Receipt contract");
+      receipt.path("to").asString(), expected.contract(), "Receipt contract");
 
     require(
-      "0x1".equals(receipt.path("status").asText()),
+      "0x1".equals(receipt.path("status").asString()),
       "Transaction execution did not succeed"
     );
 
-    String blockNumberHex = receipt.path("blockNumber").asText();
+    String blockNumberHex = receipt.path("blockNumber").asString();
 
-    String blockHash = receipt.path("blockHash").asText();
+    String blockHash = receipt.path("blockHash").asString();
 
     JsonNode canonicalBlock = rpc.blockByNumber(blockNumberHex);
 
     require(!canonicalBlock.isNull(), "Canonical block not available");
 
     requireHex(
-      canonicalBlock.path("hash").asText(), blockHash, "Canonical block hash");
+      canonicalBlock.path("hash").asString(), blockHash, "Canonical block hash");
 
     WusdMintEventDecoder.MintEvent matched = null;
 
     for (JsonNode log : receipt.path("logs")) {
 
-      if (!log.path("address").asText().equalsIgnoreCase(expected.contract())) {
+      if (!log.path("address").asString().equalsIgnoreCase(expected.contract())) {
         continue;
       }
 
       JsonNode topics = log.path("topics");
 
       if (!topics.isArray() || topics.isEmpty() || !WusdMintEventDecoder.TOPIC0.equalsIgnoreCase(
-        topics.get(0).asText())) {
+        topics.get(0).asString())) {
         continue;
       }
 
@@ -125,7 +125,7 @@ public class WusdMintVerifier {
       List.of(Map.of("to", expected.contract(), "data", recordCall), "latest")
     );
 
-    var record = WusdAbi.decodeMintRecord(result.asText());
+    var record = WusdAbi.decodeMintRecord(result.asString());
 
     require(record.processed(), "Contract does not show deposit as processed");
 

@@ -56,18 +56,18 @@ public class NonceReconciler {
 
       if (!receipt.isNull()) {
 
-        String blockNumber = receipt.path("blockNumber").asText();
+        String blockNumber = receipt.path("blockNumber").asString();
 
-        String blockHash = receipt.path("blockHash").asText();
+        String blockHash = receipt.path("blockHash").asString();
 
         JsonNode block = rpc.blockByNumber(blockNumber);
 
         if (block.isNull() || !blockHash.equalsIgnoreCase(
-          block.path("hash").asText())) {
+          block.path("hash").asString())) {
           return "RECHECK_CANONICAL_BLOCK";
         }
 
-        String executionStatus = receipt.path("status").asText();
+        String executionStatus = receipt.path("status").asString();
         if (!"0x1".equals(executionStatus) && !"0x0".equals(executionStatus)) {
           return "UNKNOWN_RECEIPT_STATUS";
         }

@@ -76,9 +76,24 @@ wusd:
     notifier:
       enabled: ${WUSD_CORE_BANKING_NOTIFIER_ENABLED:false}
       poll-ms: 1000
+    payout-url: ${WUSD_CORE_BANKING_PAYOUT_URL:http://127.0.0.1:9095/api/v1/fiat-payouts/}
 
   mint:
     chain-id: ${WUSD_MINT_CHAIN_ID:1337}
     contract-address: ${WUSD_MINT_CONTRACT:}
     signer-address: ${WUSD_MINT_SIGNER:}
     gas-limit: ${WUSD_MINT_GAS_LIMIT:250000}
+
+  burn:
+    chain-id: ${WUSD_BURN_CHAIN_ID:1337}
+    contract-address: ${WUSD_BURN_CONTRACT:}
+    deployment-block: ${WUSD_BURN_DEPLOYMENT_BLOCK:0}
+    safety-depth: ${WUSD_BURN_SAFETY_DEPTH:3}
+
+    indexer:
+      enabled: ${WUSD_BURN_INDEXER_ENABLED:false}
+      poll-ms: 1500
+
+    payout:
+      enabled: ${WUSD_BURN_PAYOUT_ENABLED:false}
+      poll-ms: 2000
