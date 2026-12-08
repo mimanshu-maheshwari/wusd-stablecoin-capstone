@@ -123,4 +123,3 @@ contract WUSD is ERC20, AccessControl {
         return (record.account, record.payoutReference, record.amount, record.processed);
     }
 }
-

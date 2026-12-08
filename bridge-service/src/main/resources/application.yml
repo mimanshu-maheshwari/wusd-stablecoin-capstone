@@ -97,3 +97,6 @@ wusd:
     payout:
       enabled: ${WUSD_BURN_PAYOUT_ENABLED:false}
       poll-ms: 2000
+
+  reconciliation:
+    run-once: ${WUSD_RECONCILIATION_RUN_ONCE:false}
