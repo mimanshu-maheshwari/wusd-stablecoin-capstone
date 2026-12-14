@@ -100,3 +100,17 @@ wusd:
 
   reconciliation:
     run-once: ${WUSD_RECONCILIATION_RUN_ONCE:false}
+
+  audit:
+    enabled: ${WUSD_AUDIT_ENABLED:false}
+    run-once: ${WUSD_AUDIT_RUN_ONCE:false}
+    chain-id: ${WUSD_AUDIT_CHAIN_ID:1337}
+    contract: ${WUSD_AUDIT_CONTRACT:0x0000000000000000000000000000000000000000}
+    besu-rpc-url: ${WUSD_AUDIT_BESU_RPC_URL:http://localhost:8545}
+    deployment-block: ${WUSD_AUDIT_DEPLOYMENT_BLOCK:0}
+    safety-depth: ${WUSD_AUDIT_SAFETY_DEPTH:2}
+    mint-sla-seconds: ${WUSD_AUDIT_MINT_SLA_SECONDS:300}
+    burn-sla-seconds: ${WUSD_AUDIT_BURN_SLA_SECONDS:300}
+    bank-url: ${WUSD_AUDIT_BANK_URL:http://localhost:8090}
+    bank-token: ${WUSD_AUDIT_BANK_TOKEN:local-dev-bank-audit-token-0123456789}
+    as-of: ${WUSD_AUDIT_AS_OF:}

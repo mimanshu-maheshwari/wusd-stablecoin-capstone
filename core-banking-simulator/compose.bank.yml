@@ -1,0 +1,57 @@
+services:
+  bank-postgres:
+    image: postgres:17-alpine
+
+    container_name: wusd-bank-postgres
+
+    environment:
+      POSTGRES_DB: bank
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: ${BANK_DB_PASSWORD:-bank}
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    volumes:
+      - bank-postgres-data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U bank -d bank
+
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  core-banking:
+    build:
+      context: ./core-banking-simulator
+
+    container_name: wusd-core-banking
+
+    depends_on:
+      bank-postgres:
+        condition: service_healthy
+
+    environment:
+      BANK_PORT: 8090
+      BANK_DB_URL: jdbc:postgresql://bank-postgres:5432/bank
+      BANK_DB_USER: bank
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:-bank}
+      BANK_AUDIT_TOKEN: ${BANK_AUDIT_TOKEN:-local-dev-bank-audit-token-0123456789}
+      BANK_OPERATION_TOKEN: ${BANK_OPERATION_TOKEN:-local-dev-bank-operation-token-0123456789}
+      BANK_CHAIN_ID: ${BANK_CHAIN_ID:-1337}
+      BANK_CONTRACT_ADDRESS: ${BANK_CONTRACT_ADDRESS:-0x0000000000000000000000000000000000000000}
+      BANK_KAFKA_BOOTSTRAP: ${BANK_KAFKA_BOOTSTRAP:-host.docker.internal:9092}
+      BANK_OUTBOX_ENABLED: ${BANK_OUTBOX_ENABLED:-false}
+      BANK_SNAPSHOT_PAGE_SIZE: ${BANK_SNAPSHOT_PAGE_SIZE:-100}
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    ports:
+      - "127.0.0.1:8090:8090"
+
+volumes:
+  bank-postgres-data:
