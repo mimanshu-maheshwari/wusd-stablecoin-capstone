@@ -114,3 +114,10 @@ wusd:
     bank-url: ${WUSD_AUDIT_BANK_URL:http://localhost:8090}
     bank-token: ${WUSD_AUDIT_BANK_TOKEN:local-dev-bank-audit-token-0123456789}
     as-of: ${WUSD_AUDIT_AS_OF:}
+
+  incident:
+    enabled: ${WUSD_INCIDENT_ENABLED:false}
+    maker-token: ${WUSD_INCIDENT_MAKER_TOKEN:local-dev-incident-maker-token-0123456789}
+    checker-token: ${WUSD_INCIDENT_CHECKER_TOKEN:local-dev-incident-checker-token-0123456789}
+    executor-token: ${WUSD_INCIDENT_EXECUTOR_TOKEN:local-dev-incident-executor-token-0123456789}
+    verifier-token: ${WUSD_INCIDENT_VERIFIER_TOKEN:local-dev-incident-verifier-token-0123456789}

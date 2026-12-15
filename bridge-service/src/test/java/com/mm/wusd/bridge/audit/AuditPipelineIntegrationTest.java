@@ -96,12 +96,19 @@ class AuditPipelineIntegrationTest {
   @BeforeEach
   void cleanAuditTables() {
 
-    jdbc.execute("""
-        TRUNCATE TABLE
-            wusd_audit_case,
-            wusd_audit_finding,
-            wusd_audit_run
-        """);
+    jdbc.execute(
+        """
+            TRUNCATE TABLE
+                wusd_incident_history,
+                wusd_remediation_command,
+                wusd_remediation_decision,
+                wusd_remediation_proposal,
+                wusd_incident_evidence,
+                wusd_incident,
+                wusd_audit_case,
+                wusd_audit_finding,
+                wusd_audit_run
+            """);
   }
 
   @Test
