@@ -1,0 +1,30 @@
+test-environment:
+  images:
+    postgres: ${E2E_POSTGRES_IMAGE:postgres:17-alpine}
+    kafka: ${E2E_KAFKA_IMAGE:apache/kafka:4.1.1}
+    besu: ${E2E_BESU_IMAGE:hyperledger/besu:26.11.1}
+    toxiproxy: ${E2E_TOXIPROXY_IMAGE:ghcr.io/shopify/toxiproxy:2.12.0}
+
+  postgres:
+    database: wusd
+    username: wusd
+    password: wusd-test-password
+
+  bank:
+    database: bank
+    username: bank
+    password: bank-test-password
+    audit-token: local-dev-bank-audit-token-0123456789
+    operation-token: local-dev-bank-operation-token-0123456789
+
+  chain:
+    chain-id: 1337
+    rpc-port: 8545
+
+  kafka:
+    deposit-topic: fiat.deposited.v1
+    partitions: 6
+
+  timeout:
+    startup-seconds: 120
+    operation-seconds: 60

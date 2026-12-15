@@ -1,0 +1,70 @@
+plugins {
+    id 'java'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.mm.wusd'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencyManagement {
+    imports {
+        mavenBom(
+            'org.springframework.boot:spring-boot-dependencies:4.1.2'
+        )
+    }
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-kafka'
+    testImplementation 'org.testcontainers:testcontainers-toxiproxy'
+    testImplementation 'org.apache.kafka:kafka-clients'
+    testImplementation 'org.postgresql:postgresql'
+    testImplementation 'org.yaml:snakeyaml'
+    testImplementation 'org.springframework:spring-web'
+    testImplementation 'tools.jackson.core:jackson-databind'
+    testRuntimeOnly 'ch.qos.logback:logback-classic'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform {
+        excludeTags 'full-system'
+    }
+
+    maxParallelForks = 1
+    systemProperty 'user.timezone', 'UTC'
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        exceptionFormat 'full'
+    }
+}
+
+tasks.register('fullSystemTest', Test) {
+    group = 'verification'
+    description = 'Runs complete application integration tests'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'full-system'
+    }
+    maxParallelForks = 1
+    systemProperty 'user.timezone', 'UTC'
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        exceptionFormat 'full'
+    }
+}

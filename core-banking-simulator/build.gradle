@@ -39,12 +39,14 @@ dependencies {
 }
 
 tasks.named('test') {
-  useJUnitPlatform()
-
+    useJUnitPlatform()
     systemProperty 'user.timezone', 'UTC'
-
     testLogging {
       events 'passed', 'failed', 'skipped'
         exceptionFormat 'full'
     }
+}
+
+tasks.named('bootRun') {
+    systemProperty 'user.timezone', 'UTC'
 }
