@@ -8,10 +8,10 @@ spring:
     password: ${DB_PASSWORD:wusd_dev_password}
 
     hikari:
-      maximum-pool-size: 10
-      minimum-idle: 2
-      connection-timeout: 2000
       pool-name: wusd-hikari
+      maximum-pool-size: ${WUSD_DB_POOL_MAX:10}
+      minimum-idle: ${WUSD_DB_POOL_MIN:2}
+      connection-timeout: ${WUSD_DB_CONNECTION_TIMEOUT_MS:3000}
 
   flyway:
     enabled: true
@@ -40,14 +40,25 @@ spring:
         isolation.level: read_committed
 
     listener:
-      concurrency: 2
+      concurrency: ${WUSD_KAFKA_CONCURRENCY:2}
       ack-mode: manual_immediate
 
     admin:
       auto-create: false
 
+  threads:
+    virtual:
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:false}
+
+  main:
+    keep-alive: ${SPRING_MAIN_KEEP_ALIVE:true}
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
 server:
   port: 8080
+  shutdown: graceful
 
 management:
   endpoints:
@@ -121,3 +132,11 @@ wusd:
     checker-token: ${WUSD_INCIDENT_CHECKER_TOKEN:local-dev-incident-checker-token-0123456789}
     executor-token: ${WUSD_INCIDENT_EXECUTOR_TOKEN:local-dev-incident-executor-token-0123456789}
     verifier-token: ${WUSD_INCIDENT_VERIFIER_TOKEN:local-dev-incident-verifier-token-0123456789}
+
+  concurrency:
+    enabled: ${WUSD_CONCURRENCY_ENABLED:true}
+    mint: ${WUSD_CONCURRENCY_MINT:16}
+    burn: ${WUSD_CONCURRENCY_BURN:4}
+    payout: ${WUSD_CONCURRENCY_PAYOUT:8}
+    audit: ${WUSD_CONCURRENCY_AUDIT:2}
+    shutdown-seconds: ${WUSD_CONCURRENCY_SHUTDOWN_SECONDS:30}
