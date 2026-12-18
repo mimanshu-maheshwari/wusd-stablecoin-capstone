@@ -64,7 +64,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
 
 logging:
   level:
@@ -140,3 +140,22 @@ wusd:
     payout: ${WUSD_CONCURRENCY_PAYOUT:8}
     audit: ${WUSD_CONCURRENCY_AUDIT:2}
     shutdown-seconds: ${WUSD_CONCURRENCY_SHUTDOWN_SECONDS:30}
+
+  resilience:
+    enabled: ${WUSD_RESILIENCE_ENABLED:false}
+    window-size: ${WUSD_RESILIENCE_WINDOW_SIZE:20}
+    minimum-calls: ${WUSD_RESILIENCE_MINIMUM_CALLS:10}
+    failure-rate: ${WUSD_RESILIENCE_FAILURE_RATE:50}
+    slow-call-rate: ${WUSD_RESILIENCE_SLOW_CALL_RATE:75}
+    slow-call-seconds: ${WUSD_RESILIENCE_SLOW_CALL_SECONDS:4}
+    open-seconds: ${WUSD_RESILIENCE_OPEN_SECONDS:15}
+    half-open-calls: ${WUSD_RESILIENCE_HALF_OPEN_CALLS:2}
+    read-attempts: ${WUSD_RESILIENCE_READ_ATTEMPTS:2}
+    retry-delay-ms: ${WUSD_RESILIENCE_RETRY_DELAY_MS:250}
+    dependency-concurrency: ${WUSD_RESILIENCE_DEPENDENCY_CONCURRENCY:8}
+    requests-per-second: ${WUSD_RESILIENCE_REQUESTS_PER_SECOND:100}
+    timeouts:
+      besu-connect-ms: ${WUSD_BESU_CONNECT_TIMEOUT_MS:2000}
+      besu-request-ms: ${WUSD_BESU_REQUEST_TIMEOUT_MS:7000}
+      bank-connect-ms: ${WUSD_BANK_CONNECT_TIMEOUT_MS:2000}
+      bank-request-ms: ${WUSD_BANK_REQUEST_TIMEOUT_MS:7000}
