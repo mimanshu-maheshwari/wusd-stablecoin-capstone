@@ -480,7 +480,7 @@ class BankIntegrationTest {
                 );
 
         assertEquals(
-                401,
+                403,
                 exception.getStatusCode().value()
         );
 
@@ -521,7 +521,7 @@ class BankIntegrationTest {
                 );
 
         assertEquals(
-                401,
+                403,
                 exception.getStatusCode().value()
         );
     }

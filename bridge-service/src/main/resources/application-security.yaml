@@ -1,0 +1,64 @@
+server:
+  max-http-request-header-size: 24KB
+
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
+
+  tomcat:
+    max-connections: ${WUSD_HTTP_MAX_CONNECTIONS:256}
+    accept-count: ${WUSD_HTTP_ACCEPT_COUNT:50}
+    connection-timeout: 10s
+
+management:
+  server:
+    port: ${WUSD_MANAGEMENT_PORT:9091}
+
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+
+spring:
+  flyway:
+    enabled: false
+    clean-disabled: true
+
+  mvc:
+    log-request-details: false
+
+  servlet:
+    multipart:
+      enabled: false
+
+wusd:
+  security:
+    metrics-token: ${WUSD_METRICS_TOKEN:}
+    max-http-in-flight: ${WUSD_HTTP_MAX_IN_FLIGHT:32}
+    http-requests-per-second: ${WUSD_HTTP_REQUESTS_PER_SECOND:250}
+    max-body-bytes: ${WUSD_HTTP_MAX_BODY_BYTES:1048576}
+
+  incident:
+    jwt:
+      issuer: ${WUSD_INCIDENT_JWT_ISSUER:https://wusd.local/issuer}
+      audience: ${WUSD_INCIDENT_JWT_AUDIENCE:wusd-incident-api}
+      public-key-file: ${WUSD_INCIDENT_JWT_PUBLIC_KEY_FILE:/etc/wusd-identity/issuer.pem}
+      jwks-uri: ${WUSD_INCIDENT_JWT_JWKS_URI:}
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+  level:
+    root: "OFF"
+    com.mm.wusd.telemetry: INFO
+    com.mm.wusd.bridge.kafka.KafkaErrorHandlingConfig: WARN
+    com.mm.wusd.bridge.resilience.DependencyPolicies: WARN

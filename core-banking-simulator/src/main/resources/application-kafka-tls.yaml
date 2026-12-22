@@ -1,0 +1,12 @@
+spring:
+  kafka:
+    properties:
+      "[security.protocol]": SSL
+      "[ssl.keystore.type]": PKCS12
+      "[ssl.keystore.location]": ${KAFKA_TLS_KEYSTORE:/etc/kafka-tls/identity.p12}
+      "[ssl.keystore.password]": ${KAFKA_TLS_PASSWORD}
+      "[ssl.key.password]": ${KAFKA_TLS_PASSWORD}
+      "[ssl.truststore.type]": PKCS12
+      "[ssl.truststore.location]": ${KAFKA_TLS_TRUSTSTORE:/etc/kafka-tls/trust.p12}
+      "[ssl.truststore.password]": ${KAFKA_TLS_PASSWORD}
+      "[ssl.endpoint.identification.algorithm]": https

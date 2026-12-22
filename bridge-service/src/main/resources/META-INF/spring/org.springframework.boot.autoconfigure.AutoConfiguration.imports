@@ -1,1 +1,2 @@
 com.mm.wusd.telemetry.TelemetryConfiguration
+com.mm.wusd.security.ApplicationBoundaryConfiguration

@@ -1,0 +1,65 @@
+server:
+  max-http-request-header-size: 24KB
+
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
+
+  tomcat:
+    max-connections: ${WUSD_HTTP_MAX_CONNECTIONS:256}
+    accept-count: ${WUSD_HTTP_ACCEPT_COUNT:50}
+    connection-timeout: 10s
+
+management:
+  server:
+    port: ${WUSD_MANAGEMENT_PORT:9091}
+
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+
+spring:
+  flyway:
+    enabled: false
+    clean-disabled: true
+
+  mvc:
+    log-request-details: false
+
+  servlet:
+    multipart:
+      enabled: false
+
+bank:
+  security:
+    audit-token: ${BANK_AUDIT_TOKEN:}
+    previous-audit-token: ${BANK_PREVIOUS_AUDIT_TOKEN:}
+    operation-token: ${BANK_OPERATION_TOKEN:}
+    previous-operation-token: ${BANK_PREVIOUS_OPERATION_TOKEN:}
+    deposit-token: ${BANK_DEPOSIT_TOKEN:}
+    payout-authorization-token: ${BANK_PAYOUT_AUTHORIZATION_TOKEN:}
+
+wusd:
+  security:
+    metrics-token: ${WUSD_METRICS_TOKEN:}
+    max-http-in-flight: ${WUSD_HTTP_MAX_IN_FLIGHT:32}
+    http-requests-per-second: ${WUSD_HTTP_REQUESTS_PER_SECOND:250}
+    max-body-bytes: ${WUSD_HTTP_MAX_BODY_BYTES:1048576}
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+  level:
+    root: "OFF"
+    com.mm.wusd.telemetry: INFO
+    com.mm.wusd.bank.BankOutboxPublisher: WARN
