@@ -1,78 +1,50 @@
 # wUSD Stablecoin Bridge
 
-A hands-on Java, Spring Boot and Hyperledger Besu capstone project.
+A Java, Spring Boot, and Hyperledger Besu capstone that models how bank deposits become wUSD and how wUSD burns become bank payouts. The banking ledger and fiat movements are simulated. The wUSD contract executes on a private Besu development network.
 
-## Current milestone
+## How the bridge works
 
-Stage 1, Lesson 1: Java project setup and Gradle.
+1. **Deposit and mint.** The banking simulator records a deposit and publishes a Kafka event. The bridge records the event in PostgreSQL and queues mint work. The wUSD contract accepts one mint per deposit key. The bridge verifies the on-chain result before recording settlement and notifying the banking simulator.
+2. **Burn and payout.** A holder calls the wUSD contract to burn tokens and provide a payout reference. The bridge indexes and verifies the burn on Besu, then sends a payout request to the banking simulator. The simulator records the payout in its ledger.
+3. **Reconciliation and audit.** The bridge compares banking, bridge, and on-chain records to report discrepancies.
 
 ## Components
 
-- bridge-service: Main Spring Boot application
-- mock-core-banking: Simulated banking ledger (planned)
-- smart-contracts: wUSD ERC-20 contract (planned)
-- infrastructure: Docker, Besu and Kubernetes (planned)
+| Directory | Responsibility |
+| --- | --- |
+| `core-banking-simulator/` | Spring Boot banking simulator with its own ledger and Kafka publishing |
+| `bridge-service/` | Spring Boot service for deposit intake, minting, burns, payouts, reconciliation, and audit |
+| [`contracts/`](contracts/README.md) | Solidity wUSD ERC-20 contract and Foundry tests |
+| `infrastructure/` | Local PostgreSQL and Kafka Compose services, plus Kubernetes, observability, and disaster recovery configuration |
+| `full-system-tests/` | Integration tests for the services and their dependencies |
 
-## Requirements
+## Local development on WSL2
 
-- JDK 25
-- Git
-- Gradle wrapper included in bridge-service
+Use Ubuntu on WSL2 and keep the checkout on the Linux filesystem, for example under `~/projects/mm`. You'll need Java 25, Git, Docker with Compose v2, Node.js/npm, Foundry, curl, and jq for the RPC helper. See the [WSL Development Handbook](docs/WSL_DEVELOPMENT.md) for environment configuration, service startup, and recovery guidance.
 
-## Build and test
-
-```bash
-cd bridge-service
-./gradlew clean build
-```
-
-## Run
+From the repository root, prepare the Foundry dependencies and start PostgreSQL, Kafka, and the Besu development network:
 
 ```bash
-./gradlew bootRun
-```
-
-## Verify
-
-```bash
-curl http://localhost:8080/api/v1/hello
-curl http://localhost:8080/actuator/health
-```
-
-## Status
-
-The application provides HTTP and health endpoints. It does not yet handle real fiat deposits or block-chain transactions.
-
-## WSL2 / Ubuntu development (reproducible setup)
-
-This project is developed in Ubuntu on WSL2. Keep the checkout on the Linux filesystem (`~/projects/mm`), not under `/mnt/c`, for faster Gradle/Foundry builds. Docker Desktop WSL integration (or one intentional Linux Docker Engine), Java 25, Node.js/npm, Foundry, Git and Docker Compose v2 are prerequisites.
-
-The source repository stores **no PostgreSQL Docker volumes, Besu blockchain data, validator private keys, or local Foundry keystores**. `contracts/lib/` can be recreated from public dependencies. Regenerating the Besu quickstart creates a **new development chain**: redeploy wUSD and create new *disposable development* journal/nonce state; never point old financial records at the new chain.
-
-### Bootstrap on a fresh WSL clone
-
-```bash
-mkdir -p ~/projects/mm && cd ~/projects/mm
-git clone https://github.com/mimanshu-maheshwari/wusd-stablecoin-capstone.git
-cd wusd-stablecoin-capstone
-# Optional: set tested forge-std commit, see docs/WSL_DEVELOPMENT.md
-bash scripts/wsl-setup.sh --generate-besu --start-infra --start-besu
+bash scripts/wsl-setup.sh --start-infra --start-besu
 source scripts/wusd-dev.sh
 wusd-rpc eth_chainId
 wusd-rpc eth_blockNumber
-cd bridge-service && ./gradlew clean test
 ```
 
-Without starting containers, run `bash scripts/wsl-setup.sh` to restore Foundry dependencies and validate local builds. The script refuses to overwrite an existing Besu network. To inspect commands before running, use `bash scripts/wsl-setup.sh --help`.
+`--start-besu` generates a network if one is missing. Running the setup script without flags prepares the Solidity dependencies, runs the Foundry build and tests, and checks the Gradle wrapper. Docker must be available in either case.
 
-### Reuse old PowerShell commands as Bash helpers
+The bootstrap starts the dependencies. Follow the [contract deployment instructions](contracts/README.md#deploy-to-development-besu) and the [WSL handbook](docs/WSL_DEVELOPMENT.md) to deploy wUSD and configure the Java services. The default development configuration leaves the mint outbox worker, burn indexer, and payout worker disabled until explicitly enabled.
+
+The checkout excludes local PostgreSQL volumes, Besu chain data, validator keys, and Foundry keystores. If you generate a new chain, deploy wUSD again and use fresh disposable development journal and nonce state.
+
+## Run the component tests
+
+From the repository root, after preparing dependencies:
 
 ```bash
-source scripts/wusd-dev.sh
-wusd-help
-wusd-rpc eth_getTransactionCount '["0xYOUR_SIGNER","pending"]'
-wusd-rpc eth_getTransactionReceipt '["0xYOUR_TX_HASH"]'
-wusd-psql 'SELECT version,description,success FROM flyway_schema_history ORDER BY installed_rank;'
+(cd bridge-service && ./gradlew test)
+(cd core-banking-simulator && ./gradlew test)
+(cd contracts && forge test)
 ```
 
-Full setup, secure Git workflow, RPC namespace notes and environment migration: **[WSL Development Handbook](docs/WSL_DEVELOPMENT.md)**.
+The integration tests that use Testcontainers require Docker. The `full-system-tests` module defines a separate `fullSystemTest` Gradle task for tests tagged `full-system`.

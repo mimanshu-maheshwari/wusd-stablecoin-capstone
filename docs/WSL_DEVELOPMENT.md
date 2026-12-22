@@ -5,7 +5,7 @@
 
 ## 1. One-time prerequisites
 
-Install WSL2 Ubuntu, Git, Java 25, Docker Engine + Compose plugin **or** Docker Desktop with WSL2 integration, Node.js/npm, and Foundry. Verify:
+Install WSL2 Ubuntu, Git, Java 25, Docker Engine + Compose plugin **or** Docker Desktop with WSL2 integration, Node.js/npm, Foundry, curl, and jq for the RPC helper. From the checkout, verify:
 
 ```bash
 java -version                 # Java 25
@@ -26,24 +26,27 @@ For best Linux build performance, store the Git clone under `~/projects/mm`, **n
 
 ```bash
 mkdir -p ~/projects/mm && cd ~/projects/mm
-git clone --recurse-submodules <YOUR_GIT_REMOTE_URL> wusd-stablecoin-capstone
+git clone https://github.com/mimanshu-maheshwari/wusd-stablecoin-capstone.git
 cd wusd-stablecoin-capstone
-git submodule update --init --recursive
-bash scripts/wsl-doctor.sh
+bash scripts/wsl-setup.sh
 ```
 
-If `contracts/lib` was installed with `forge install --no-git`, commit dependencies as legitimate submodules or vendor them before pushing from Windows. Never commit a nested Git repository accidentally. Check `git ls-files --stage contracts/lib` and `.gitmodules`.
+The setup script restores the ignored Foundry libraries under `contracts/lib/`, runs the Foundry build and tests, and checks the bridge Gradle wrapper version. It requires a running Docker daemon even when invoked without container startup flags. See [bootstrap script and dependency versions](#12-bootstrap-script-and-dependency-versions) for the flags and version overrides.
 
 ## 3. Environment configuration
 
+On a fresh checkout, use the tracked [`.env.example`](../.env.example) as the starting point for local Besu and mint settings:
+
 ```bash
-cp .env.wsl.example .env.wsl
+cp -n .env.example .env.wsl
 chmod 600 .env.wsl
-# Edit only with your own local development values. Do not commit the file.
-set -a; source .env.wsl; set +a
+# Edit .env.wsl with values for your development deployment.
+set -a
+source .env.wsl
+set +a
 ```
 
-Never store a private key in README, Git, a committed `.env`, or a public terminal screenshot. Foundry's `--account` keystore support is preferred for manual transactions. Java automated signer integration must use a controlled secret provider and explicit enablement.
+The template covers the Besu RPC URL, mint chain ID, contract address, and signer address. Set those values after verifying your local chain and deployment. Consult the [bridge configuration](../bridge-service/src/main/resources/application.yml) and the [banking simulator configuration](../core-banking-simulator/src/main/resources/application.yml) for additional settings. Source the file in each shell that needs those variables. Keep `.env.wsl` local and use a Foundry keystore for manual development transactions.
 
 ## 4. Everyday Bash commands
 
@@ -52,7 +55,7 @@ From the repository root:
 ```bash
 source scripts/wusd-dev.sh
 wusd-help
-wusd-infra-up              # check actual compose path before running
+wusd-infra-up              # start the PostgreSQL and Kafka Compose services
 wusd-test                  # ./gradlew test
 wusd-forge-test            # forge test -vv
 wusd-rpc eth_chainId       # JSON-RPC request
@@ -69,48 +72,31 @@ wusd-psql 'SELECT version,description,success FROM flyway_schema_history ORDER B
 
 ```bash
 cd ~/projects/mm/wusd-stablecoin-capstone
-# Adjust to the compose file actually tracked in Git:
 docker compose -f infrastructure/docker/compose.yaml up -d
 cd bridge-service
 ./gradlew bootRun
-./gradlew clean test
 ```
 
 `docker exec wusd-postgres psql -U wusd -d wusd -c 'SELECT ...'` uses the local lesson container name and credentials; verify yours with `docker ps`.
 
 ## 6. Besu development QBFT network
 
-The official developer quickstart generates a network containing four QBFT validators and an RPC node. If the generated configuration is deliberately excluded because it contains validator keys or local state, recreate a **new development chain**:
+From the repository root, start the development Besu network:
 
 ```bash
-mkdir -p infrastructure/besu
-npx @consensys/besu-dev-quickstart --networkType private --outputPath ./infrastructure/besu/besu-test-network --otel false --chainlens false
-cd infrastructure/besu/besu-test-network
-./run.sh
+bash scripts/wsl-setup.sh --start-besu
+source scripts/wusd-dev.sh
+wusd-rpc eth_chainId
+wusd-rpc eth_blockNumber
 ```
 
-Returning to the root, `wusd-rpc eth_chainId` should give the configured chain ID (often `0x539` / 1337 for the documented quickstart); validate your generated genesis. `wusd-rpc eth_blockNumber` should advance.
+`--start-besu` generates a QBFT quickstart under `infrastructure/besu/besu-test-network` when the directory is absent. When the directory exists, the script uses its `run.sh`. Check the returned chain ID against your development configuration and confirm the block number advances.
 
-**New genesis / regenerated validator setup / deleted volumes = potentially a different chain.** The previously deployed wUSD contract, mint receipts, signer nonce cursor, and block hashes cannot safely be assumed valid there. Rebuild/redeploy development contracts, reconfigure contract addresses and signer roles, and create a **new disposable development database** or explicitly reconcile any prior journals. Never point a production or preexisting financial database at a newly generated chain.
-
-To preserve an existing development chain, **do not regenerate or remove the Docker volumes.** If relocating the same Docker engine's data across a new installation, plan and verify a separate volume backup/restore for *all* Besu nodes and PostgreSQL. Git alone does not transfer volumes.
+If you regenerate the network or remove its volumes, treat the resulting chain as a fresh deployment. Deploy wUSD again, update the configured contract addresses and signer roles, and use fresh disposable development database state. Preserve the Docker volumes if you need to keep the existing chain. Git transfers source files only.
 
 ## 7. Foundry dependencies and deployment
 
-```bash
-cd contracts
-forge build
-forge test -vv
-# For already committed submodules:
-git submodule update --init --recursive
-# Manual deployment — only to the verified development network:
-cast wallet address --account wusd-dev-deployer
-forge create src/WUSD.sol:WUSD --rpc-url http://localhost:8545 --account wusd-dev-deployer --broadcast --constructor-args "$ADMIN" "$MINTER"
-```
-
-`--constructor-args` must be the final option so Forge does not mistake subsequent flags for constructor arguments. Verify deployment via `cast call` before adding it to local config.
-
-**Lesson 14 contract changes require a NEW contract deployment:** the previous non-upgradeable `WUSD` bytecode will not gain `requestBurn` automatically. Do not replace the old contract address and reuse unresolved mint journals without reconciliation.
+Follow the [wUSD contract README](../contracts/README.md) for Forge commands, constructor arguments, and deployment verification. If you are moving from an older deployment that predates `requestBurn`, deploy the current contract and reconcile any unresolved mint journals before switching the bridge to the new address.
 
 ## 8. Transition from PowerShell to Bash
 
@@ -135,9 +121,8 @@ Windows PowerShell (original checkout):
 cd C:\projects\mm\wusd-stablecoin-capstone
 git status --short
 git remote -v
-git submodule status
 git diff --check
-# Stage explicitly reviewed source, docs, scripts, sanitized configuration & submodule pointers
+# Stage explicitly reviewed source, docs, scripts, and sanitized configuration
 git add README.md docs scripts bridge-service/src contracts/src contracts/test contracts/foundry.toml
 git diff --cached --name-status
 git diff --cached --check
@@ -151,14 +136,13 @@ WSL clone:
 
 ```bash
 git pull --ff-only
-git submodule update --init --recursive
+bash scripts/wsl-setup.sh
 ```
 
 ## 10. Troubleshooting
 
 - `docker info` fails: enable Docker Desktop WSL integration or start the chosen Linux Docker Engine; Testcontainers needs access to its socket.
 - `forge` missing: run official foundryup installation inside WSL and re-open the shell.
-- `git submodule update` fails: check `.gitmodules` submodule URLs and commit pointers, then retry.
 - Gradle permission denied: `chmod +x bridge-service/gradlew`.
 - RPC `-32601`: method unsupported or its namespace disabled (`TXPOOL` isn't usually enabled by default).
 - RPC `eth_chainId` unexpected: stop before signing, and verify the exact Besu node/container and genesis.
@@ -169,39 +153,13 @@ git submodule update --init --recursive
 
 Do not enable live mint or payout workers automatically. A successful RPC send is not a receipt, a successful receipt isn't proof of the correct mint, and an unrecognized burn event is not authorization to pay fiat. The banking service must enforce a durable unique payout identity and immutable payload. 
 
-## 12. One-command dev recreation (no volumes committed)
-
-The repository includes `scripts/wsl-setup.sh`. It is safe to rerun: it checks required tools, restores absent Foundry libraries and will **not** overwrite an existing Besu quickstart directory.
+## 12. Bootstrap script and dependency versions
 
 ```bash
-# On WSL in the fresh Git clone:
 bash scripts/wsl-setup.sh --help
-bash scripts/wsl-setup.sh --generate-besu --start-infra --start-besu
-source scripts/wusd-dev.sh
-wusd-rpc eth_chainId
+bash scripts/wsl-setup.sh --start-infra --start-besu
 ```
 
-To recreate just the libraries/build without launching containers, use `bash scripts/wsl-setup.sh`. The script uses OpenZeppelin `v5.4.0` by default. To exactly match your Windows checkout, inspect your existing version before the migration:
+`--start-infra` starts the PostgreSQL and Kafka Compose services. `--generate-besu` prepares the Besu directory without starting Besu. `--start-besu` includes generation when needed. Run the script without flags to restore libraries, run the Foundry build and tests, and check the Gradle wrapper version without starting containers.
 
-```powershell
-# Windows PowerShell, before leaving your current checkout:
-git -C contracts/lib/openzeppelin-contracts rev-parse HEAD
-git -C contracts/lib/forge-std rev-parse HEAD
-```
-
-Then use the tested commit in WSL via `WUSD_FORGE_STD_REF=<commit> bash scripts/wsl-setup.sh ...`, and set `WUSD_OZ_REF=<tested-tag>` if different from v5.4.0. For auditability, record your tested commits in a tracked *text* dependency manifest. Pinning is strongly recommended; a fresh clone of an unpinned default branch might change test behavior.
-
-### Safe Windows-to-WSL commit (no Docker volumes)
-
-With the files copied into the Windows repository, use the root `.gitignore` rules in `GITIGNORE-ADDENDUM.txt` (and add `contracts/lib/` if you choose script-managed dependencies rather than Git submodules). Then:
-
-```powershell
-git restore --staged -- infrastructure/besu
-git add README.md docs/WSL_DEVELOPMENT.md scripts/wsl-setup.sh scripts/wusd-dev.sh scripts/wsl-doctor.sh .gitignore
-git diff --cached --name-status
-git diff --cached --check
-git commit -m "docs: add reproducible WSL Besu and Foundry dev setup"
-git push origin main
-```
-
-**Never run `git add infrastructure/besu/` or `git add .` without auditing ignore rules and the staged diff.** The fresh quickstart, its validator keys and node files should remain ignored.
+On a fresh dependency install, the script uses OpenZeppelin `v5.4.0` and the default forge-std branch. Set `WUSD_OZ_REF` to a tested OpenZeppelin tag or branch and `WUSD_FORGE_STD_REF` to a tested forge-std tag or commit to reproduce specific versions. The script prints the installed commits and reuses complete libraries already present in `contracts/lib/`.
