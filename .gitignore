@@ -74,3 +74,5 @@ infrastructure/besu/besu-test-network/
 
 test-reports
 performance/results
+
+**/__pycache__/**
