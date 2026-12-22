@@ -1,20 +1,13 @@
 package com.mm.wusd.bank;
 
-import static com.mm.wusd.bank.BankModel.*;
-
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-import com.mm.wusd.telemetry.Trace;
-
-import io.opentelemetry.api.trace.SpanKind;
-
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,6 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.mm.wusd.bank.BankModel.OutboxItem;
+import com.mm.wusd.telemetry.Trace;
+
+import io.opentelemetry.api.trace.SpanKind;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
