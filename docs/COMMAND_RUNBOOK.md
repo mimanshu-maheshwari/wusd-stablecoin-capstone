@@ -4,6 +4,70 @@
 
 Run these commands from the repository root in Ubuntu on WSL2 using Bash, unless a step says otherwise. Use the [WSL Development Handbook](WSL_DEVELOPMENT.md) for installation and environment configuration, and the [contract README](../contracts/README.md) for deployment.
 
+## Installation checklist
+
+Complete the local checklist first. Then add the tools and environment for each optional milestone you plan to run.
+
+### Fresh WSL setup and local round trip
+
+- [ ] **Ubuntu on WSL2.** In Windows PowerShell, use `wsl --install -d Ubuntu` on a fresh Windows setup. Confirm Ubuntu reports version 2 with `wsl -l -v`. Install the remaining tools inside Ubuntu and clone under the Linux filesystem, such as `~/projects/mm`. [Microsoft WSL installation](https://learn.microsoft.com/en-us/windows/wsl/install)
+- [ ] **Ubuntu command line tools.** In Ubuntu, install Bash, Git, CA certificates, curl, jq, OpenSSL, Python 3, and standard utilities. GNU coreutils supplies `timeout` and `realpath`. `bsdextrautils` supplies `column` for prettier test reports.
+- [ ] **Docker with the Compose v2 plugin.** Use Docker Desktop on Windows with WSL integration enabled for Ubuntu, or Docker Engine with the Compose plugin installed inside Ubuntu. Confirm that `docker info` reaches the intended daemon from WSL. [Docker Desktop install](https://docs.docker.com/desktop/setup/install/windows-install/) · [WSL integration](https://docs.docker.com/desktop/features/wsl/) · [Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+- [ ] **JDK 25.** Install a Linux JDK such as Eclipse Temurin 25. With the Adoptium package repository configured, install `temurin-25-jdk`. Confirm `java` and `javac` both resolve to Java 25 in Ubuntu. The full JDK also provides `keytool`, `jcmd`, and `jfr` for later milestones. [Adoptium installation](https://adoptium.net/installation/)
+- [ ] **Node.js with npm and npx.** Install a supported Node.js LTS release inside Ubuntu. The bootstrap script checks all three commands and uses `npx` to generate the Besu quickstart when requested. [Node.js downloads](https://nodejs.org/en/download)
+- [ ] **Foundry.** Follow the official Linux installer instructions, reopen the shell if needed so `foundryup` is on `PATH`, then run `foundryup`. Verify both `forge` and `cast`. [Foundry installation](https://www.getfoundry.sh/introduction/installation/)
+
+The Ubuntu packages for the command line tools are:
+
+```bash
+sudo apt update
+sudo apt install bash git ca-certificates curl jq openssl python3 coreutils bsdextrautils
+```
+
+From the repository root, check the environment and let the project bootstrap its dependencies:
+
+```bash
+bash scripts/wsl-doctor.sh
+java -version
+javac -version
+npm --version
+npx --version
+python3 --version
+openssl version
+timeout --version
+bash scripts/wsl-setup.sh
+```
+
+The Gradle wrappers download the project’s Gradle distribution and JVM dependencies. Foundry obtains the pinned Solidity compiler from [`foundry.toml`](../contracts/foundry.toml), and the bootstrap script restores OpenZeppelin and forge-std under `contracts/lib/`. Docker pulls PostgreSQL, Kafka, Besu, and any test images when first needed. The first run needs access to the relevant package and image registries. The Gradle wrapper, Foundry, and Docker also provide the Gradle, Solidity, and in-container PostgreSQL/Kafka tools used by the runbook.
+
+Use [Full local round trip](#full-local-round-trip) after the checks pass.
+
+### Optional milestone installations
+
+Tools in this table are in addition to the local checklist. Cluster resources, application images, and local configuration are listed separately so it is clear what still needs to be prepared after a CLI is installed.
+
+| Milestone | Install or make available | Prepare before running |
+| --- | --- | --- |
+| Infrastructure and banking integration tests | Docker. The core checklist and Gradle wrappers cover the host tools. | Docker must be reachable from WSL and able to pull the Testcontainers images, including Toxiproxy for the infrastructure tests. Build the bank boot JAR before the tagged full-system suite. See [test commands](#6-run-tests-and-find-evidence). |
+| Java concurrency and resilience labs | JDK 25. Use its `java`, `javac`, `jcmd`, and `jfr`. | The [structured concurrency lab](../scripts/java25/StructuredConcurrencyLab.java) uses preview features. Run it with `java --enable-preview --source 25 scripts/java25/StructuredConcurrencyLab.java`. Dependency resilience tests use the existing Gradle and Testcontainers setup. |
+| [Kubernetes and scaling](#kubernetes-deployment-and-scaling) | [`kubectl` for Linux](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/) compatible with the cluster. For a local Docker-backed cluster, install [k3d](https://k3d.io/stable/#installation) or use an existing compatible Kubernetes cluster. | A working kubeconfig for the intended context, a storage class for the PVCs, and an existing or installed [Metrics Server](https://github.com/kubernetes-sigs/metrics-server#installation) for the CPU HPA. Build and make available the bridge and bank application images tagged `lesson21`, or adjust the manifests to your image tags. Prepare the PostgreSQL resources, Besu genesis and validator secret, chain and bridge config maps, and the credentials referenced by the manifests. |
+| [Reconciliation and independent audit](#reconciliation-and-independent-audit) | Fish for the local rehearsal. The core checklist supplies Cast, Docker, curl, and jq. The scheduled audit also needs the Kubernetes tools above. | For the [Fish audit script](../scripts/audit-e2e.fish), make the local bank, `wusd-postgres`, and audit Besu RPC reachable. Supply `BANK_AUDIT_TOKEN`, `BANK_CHAIN_ID`, `BANK_CONTRACT_ADDRESS`, `WUSD_AUDIT_BESU_RPC_URL`, and `WUSD_AUDIT_DEPLOYMENT_BLOCK` for that deployment. For scheduled audit, prepare the image, chain config, database credentials, and bank auth referenced by the [CronJob](../infrastructure/kubernetes/50-audit.yaml). |
+| [Observability](#observability) | Kubernetes tooling, Python 3 for dashboard generation, and a browser for Prometheus and Grafana. Obtain the [OpenTelemetry Java agent JAR](https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases) if building the instrumented application images. | Put the JAR in the [observability Dockerfile](../infrastructure/observability/Dockerfile) build context under the name `opentelemetry-javaagent.jar`. Make the `lesson22` bridge and bank images available to the cluster, and supply the config maps, generated dashboard, and Grafana admin secret referenced by the [stack manifest](../infrastructure/observability/stack.yaml). Prometheus, Grafana, Alertmanager, Tempo, the collector, and Kafka exporter run as cluster workloads. |
+| [Performance and load testing](#performance-and-load-testing) | Fish and [Grafana k6](https://grafana.com/docs/k6/latest/set-up/install-k6/). Java Flight Recorder diagnostics use the JDK tools. The Kubernetes observability collector also needs `kubectl`. | Healthy bank and bridge endpoints in a disposable environment, a local bank operation credential, and permission to create simulated deposits. Set the target URLs and `CONFIRM_DISPOSABLE_ENV=yes` when running load. Supply `PROMETHEUS_URL` for observability collection. |
+| [Security configuration](#security-configuration-and-disaster-recovery) | Kubernetes tooling, Python 3, OpenSSL, and the JDK's `keytool` for the TLS helper. Install the [Vault CLI](https://developer.hashicorp.com/vault/install) if applying the checked-in Vault policies to a Vault environment. | Make the `lesson23` bridge and bank images available. Prepare the database roles, Kafka TLS material, and auth and monitoring secrets referenced by the security manifests. Applying Vault policies also requires an accessible Vault server and credentials authorized to manage those policies. |
+| [Disaster recovery](#security-configuration-and-disaster-recovery) | Kubernetes tooling, Git, OpenSSL, `age` and `age-keygen`, and **Python 3.11 or newer** for the [recovery CLI](../infrastructure/disaster-recovery/dr.py). Ubuntu packages for `age` include both binaries. [age installation](https://github.com/FiloSottile/age#installation) | Prepare the source lab and a distinct restore context named `k3d-wusd-dr`. The target starts without the `wusd` namespace. Prepare an age recipient and identity, an OpenSSL manifest signing key and trusted public key, space for the backup bundle, and the Besu chain identity. The backup and compare commands expect the active lab's Besu RPC at `http://127.0.0.1:18545`. The CLI documents and enforces its workload fencing and storage requirements. |
+
+Install the Ubuntu-packaged optional tools as needed:
+
+```bash
+sudo apt install fish age
+fish --version
+age --version
+command -v age-keygen
+```
+
+When setting up the corresponding milestones, verify the vendor-installed tools with `kubectl version --client`, `k3d version`, `k6 version`, and `vault version`. For scaling, confirm `kubectl top nodes` returns metrics in the chosen cluster. For recovery, confirm `python3 --version` is at least 3.11 before preparing the backup.
+
 ## Everyday WSL flow
 
 ### 1. Check the tools
