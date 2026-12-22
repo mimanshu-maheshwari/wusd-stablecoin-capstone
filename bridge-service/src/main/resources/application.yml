@@ -8,10 +8,13 @@ spring:
     password: ${DB_PASSWORD:wusd_dev_password}
 
     hikari:
-      pool-name: wusd-hikari
+      pool-name: WusdBridgePool
       maximum-pool-size: ${WUSD_DB_POOL_MAX:10}
       minimum-idle: ${WUSD_DB_POOL_MIN:2}
       connection-timeout: ${WUSD_DB_CONNECTION_TIMEOUT_MS:3000}
+      idle-timeout: ${WUSD_DB_IDLE_TIMEOUT_MS:600000}
+      max-lifetime: ${WUSD_DB_MAX_LIFETIME_MS:1800000}
+      leak-detection-threshold: ${WUSD_DB_LEAK_DETECTION_MS:0}
 
   flyway:
     enabled: true
@@ -65,6 +68,17 @@ management:
     web:
       exposure:
         include: health,info,metrics
+
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      percentiles:
+        http.server.requests:
+          - 0.5
+          - 0.95
+          - 0.99
+          - 0.999
 
 logging:
   level:
