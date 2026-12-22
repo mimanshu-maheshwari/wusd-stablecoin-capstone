@@ -20,6 +20,8 @@ A Java, Spring Boot, and Hyperledger Besu capstone that models how bank deposits
 
 ## Local development on WSL2
 
+Follow the [wUSD Command Runbook](docs/COMMAND_RUNBOOK.md) for the everyday WSL and Docker flow, troubleshooting commands, and milestone recipes.
+
 Use Ubuntu on WSL2 and keep the checkout on the Linux filesystem, for example under `~/projects/mm`. You'll need Java 25, Git, Docker with Compose v2, Node.js/npm, Foundry, curl, and jq for the RPC helper. See the [WSL Development Handbook](docs/WSL_DEVELOPMENT.md) for environment configuration, service startup, and recovery guidance.
 
 From the repository root, prepare the Foundry dependencies and start PostgreSQL, Kafka, and the Besu development network:
