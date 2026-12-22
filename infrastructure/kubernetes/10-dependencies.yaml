@@ -1,0 +1,249 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+  namespace: wusd
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: kafka
+  ports:
+    - name: broker
+      port: 9092
+    - name: controller
+      port: 9093
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kafka
+  namespace: wusd
+spec:
+  serviceName: kafka
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka
+  template:
+    metadata:
+      labels:
+        app: kafka
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+      initContainers:
+        - name: storage-permissions
+          image: busybox:1.37
+          command: ["sh", "-c", "chown -R 1000:1000 /data"]
+          volumeMounts:
+            - name: kafka-data
+              mountPath: /data
+      containers:
+        - name: kafka
+          image: apache/kafka:4.1.1
+          ports:
+            - containerPort: 9092
+            - containerPort: 9093
+          env:
+            - name: CLUSTER_ID
+              value: MkU3OEVBNTcwNTJENDM2Qk
+            - name: KAFKA_NODE_ID
+              value: "1"
+            - name: KAFKA_PROCESS_ROLES
+              value: broker,controller
+            - name: KAFKA_LISTENERS
+              value: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: PLAINTEXT://kafka:9092
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+            - name: KAFKA_CONTROLLER_LISTENER_NAMES
+              value: CONTROLLER
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: PLAINTEXT
+            - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+              value: 1@kafka:9093
+            - name: KAFKA_LOG_DIRS
+              value: /data
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"
+            - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+              value: "false"
+            - name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS
+              value: "0"
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms256m -Xmx512m"
+          resources:
+            requests:
+              cpu: 500m
+              memory: 768Mi
+            limits:
+              cpu: "2"
+              memory: 1536Mi
+          readinessProbe:
+            tcpSocket:
+              port: 9092
+            periodSeconds: 5
+          volumeMounts:
+            - name: kafka-data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: kafka-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: besu
+  namespace: wusd
+spec:
+  selector:
+    app: besu
+  ports:
+    - name: rpc
+      port: 8545
+      targetPort: 8545
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: besu
+  namespace: wusd
+spec:
+  serviceName: besu
+  replicas: 1
+  selector:
+    matchLabels:
+      app: besu
+  template:
+    metadata:
+      labels:
+        app: besu
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+      initContainers:
+        - name: storage-permissions
+          image: busybox:1.37
+          command: ["sh", "-c", "chown -R 1000:1000 /data"]
+          volumeMounts:
+            - name: besu-data
+              mountPath: /data
+      containers:
+        - name: besu
+          image: hyperledger/besu:26.11.1
+          args:
+            - --data-path=/data
+            - --genesis-file=/config/genesis.json
+            - --node-private-key-file=/keys/key
+            - --rpc-http-enabled=true
+            - --rpc-http-host=0.0.0.0
+            - --rpc-http-port=8545
+            - --rpc-http-api=ETH,NET,WEB3,QBFT
+            - --host-allowlist=*
+            - --min-gas-price=0
+          ports:
+            - containerPort: 8545
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=50"
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          readinessProbe:
+            tcpSocket:
+              port: 8545
+            periodSeconds: 5
+          volumeMounts:
+            - name: besu-data
+              mountPath: /data
+            - name: genesis
+              mountPath: /config
+              readOnly: true
+            - name: validator-key
+              mountPath: /keys
+              readOnly: true
+      volumes:
+        - name: genesis
+          configMap:
+            name: besu-genesis
+        - name: validator-key
+          secret:
+            secretName: besu-validator
+            defaultMode: 0440
+  volumeClaimTemplates:
+    - metadata:
+        name: besu-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: toxiproxy
+  namespace: wusd
+spec:
+  selector:
+    app: toxiproxy
+  ports:
+    - name: admin
+      port: 8474
+      targetPort: 8474
+    - name: besu-rpc
+      port: 8666
+      targetPort: 8666
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: toxiproxy
+  namespace: wusd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: toxiproxy
+  template:
+    metadata:
+      labels:
+        app: toxiproxy
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: toxiproxy
+          image: ghcr.io/shopify/toxiproxy:2.12.0
+          ports:
+            - containerPort: 8474
+            - containerPort: 8666
+          readinessProbe:
+            httpGet:
+              path: /version
+              port: 8474
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi

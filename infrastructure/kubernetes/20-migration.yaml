@@ -1,0 +1,55 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bridge-migrate-v13
+  namespace: wusd
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: bridge-migrate
+    spec:
+      serviceAccountName: bridge
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      containers:
+        - name: migration
+          image: wusd-bridge:lesson21
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef:
+                name: bridge-config
+          env:
+            - name: WUSD_PROCESS_MODE
+              value: migrate
+            - name: SPRING_FLYWAY_ENABLED
+              value: "true"
+            - name: SPRING_MAIN_KEEP_ALIVE
+              value: "false"
+            - name: WUSD_KAFKA_AUTO_STARTUP
+              value: "false"
+            - name: WUSD_CLUSTER_WORKERS_ENABLED
+              value: "false"
+            - name: WUSD_CONCURRENCY_ENABLED
+              value: "false"
+            - name: WUSD_RESILIENCE_ENABLED
+              value: "false"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bridge-db-credentials
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi

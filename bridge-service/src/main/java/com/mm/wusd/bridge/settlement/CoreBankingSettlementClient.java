@@ -1,101 +1,78 @@
 package com.mm.wusd.bridge.settlement;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-import tools.jackson.databind.json.JsonMapper;
-
-import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 
+import com.mm.wusd.bridge.resilience.Dependency;
+import com.mm.wusd.bridge.resilience.DependencyExecutor;
+import com.mm.wusd.bridge.resilience.ResilientHttp;
+
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import tools.jackson.databind.json.JsonMapper;
+
 @Component
 public class CoreBankingSettlementClient {
 
-  private final HttpClient http;
+  private final ResilientHttp http;
   private final JsonMapper mapper;
   private final URI baseUri;
+  private final String operationToken;
 
-  public CoreBankingSettlementClient(
-    JsonMapper mapper,
-    @Value("${wusd.core-banking.url:http://localhost:9095}")
-    String baseUrl
-  ) {
+  public CoreBankingSettlementClient(JsonMapper mapper, String baseUrl) {
+    this(mapper, baseUrl, "", new ResilientHttp(null, Duration.ofSeconds(2), Duration.ofSeconds(5)));
+  }
 
+  @Autowired
+  public CoreBankingSettlementClient(JsonMapper mapper,
+      @Value("${wusd.core-banking.url:http://localhost:9095}") String baseUrl,
+      @Value("${wusd.core-banking.operation-token:}") String operationToken,
+      @Value("${wusd.resilience.timeouts.bank-connect-ms:2000}") long connectMs,
+      @Value("${wusd.resilience.timeouts.bank-request-ms:7000}") long requestMs,
+      ObjectProvider<DependencyExecutor> executor) {
+
+    this(mapper, baseUrl, operationToken,
+        new ResilientHttp(executor.getIfAvailable(), Duration.ofMillis(connectMs), Duration.ofMillis(requestMs)));
+  }
+
+  private CoreBankingSettlementClient(JsonMapper mapper, String baseUrl, String operationToken, ResilientHttp http) {
     this.mapper = mapper;
     this.baseUri = URI.create(baseUrl);
-
-    this.http = HttpClient.newBuilder()
-                          .connectTimeout(Duration.ofSeconds(2))
-                          .build();
+    this.operationToken = operationToken;
+    this.http = http;
   }
 
   public void acknowledge(SettlementNotice notice) {
+    String body = mapper.writeValueAsString(Map.of("depositId", notice.depositId(), "chainId", notice.chainId(),
+        "transactionHash", notice.transactionHash(),
+        "contractAddress", notice.contractAddress(), "depositKey", notice.depositKey(), "recipient", notice.recipient(),
+        "amountUnits", notice.amountUnits()));
 
-    Map<String, Object> payload = Map.of(
-      "depositId", notice.depositId(),
-      "chainId", notice.chainId(),
-      "transactionHash", notice.transactionHash(),
-      "contractAddress", notice.contractAddress(),
-      "depositKey", notice.depositKey(),
-      "recipient", notice.recipient(),
-      "amountUnits", notice.amountUnits().toString()
-    );
+    String path = "/api/v1/mint-settlements/" + URLEncoder.encode(notice.depositId(), StandardCharsets.UTF_8);
 
-    try {
-      String body = mapper.writeValueAsString(payload);
+    http.execute(Dependency.BANK_SETTLEMENT_NOTICE, false, timeout -> {
+      var builder = HttpRequest.newBuilder(baseUri.resolve(path)).timeout(timeout)
+          .header("Content-Type", "application/json")
+          .header("Idempotency-Key", notice.idempotencyKey());
 
-      String path =
-        "/api/v1/mint-settlements/"
-        + URLEncoder.encode(
-          notice.depositId(),
-          StandardCharsets.UTF_8
-        );
-
-      HttpRequest request = HttpRequest
-        .newBuilder(baseUri.resolve(path))
-        .timeout(Duration.ofSeconds(5))
-        .header("Content-Type", "application/json")
-        .header(
-          "Idempotency-Key",
-          notice.idempotencyKey()
-        )
-        .PUT(HttpRequest.BodyPublishers.ofString(body))
-        .build();
-
-      HttpResponse<String> response = http.send(
-        request,
-        HttpResponse.BodyHandlers.ofString()
-      );
-
-      int status = response.statusCode();
-
-      if (status < 200 || status >= 300) {
-        throw new IllegalStateException(
-          "Core Banking acknowledgment not confirmed"
-          + "; HTTP status=" + status
-        );
+      if (!operationToken.isBlank()) {
+        builder.header("Authorization", "Bearer " + operationToken);
       }
 
-      // API contract: 2xx means durable acceptance
-      // of the matching idempotent settlement.
-    } catch (IOException ex) {
-      throw new IllegalStateException(
-        "Core Banking acknowledgment outcome unknown",
-        ex
-      );
-    } catch (InterruptedException ex) {
-      Thread.currentThread().interrupt();
-      throw new IllegalStateException(
-        "Core Banking acknowledgment interrupted",
-        ex
-      );
-    }
+      var response = http.send(builder.PUT(HttpRequest.BodyPublishers.ofString(body)).build());
+
+      if (response.statusCode() < 200 || response.statusCode() >= 300) {
+        throw ResilientHttp.unexpectedStatus(response.statusCode());
+      }
+
+      return null;
+    });
   }
 }
-

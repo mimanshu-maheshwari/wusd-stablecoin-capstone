@@ -1,10 +1,9 @@
 package com.mm.wusd.bridge.burn;
 
-import org.springframework.stereotype.Service;
-
 import java.time.Duration;
-import java.util.List;
 import java.util.UUID;
+
+import org.springframework.stereotype.Service;
 
 @Service
 public class PayoutWorker {
@@ -13,14 +12,10 @@ public class PayoutWorker {
   private final BurnRepository burns;
   private final BurnChainVerifier verifier;
   private final CoreBankingPayoutClient banking;
-
   private final String workerId = "payout-" + UUID.randomUUID();
 
-  public PayoutWorker(
-    PayoutRepository payouts, BurnRepository burns, BurnChainVerifier verifier,
-    CoreBankingPayoutClient banking
-  ) {
-
+  public PayoutWorker(PayoutRepository payouts, BurnRepository burns, BurnChainVerifier verifier,
+      CoreBankingPayoutClient banking) {
     this.payouts = payouts;
     this.burns = burns;
     this.verifier = verifier;
@@ -28,10 +23,13 @@ public class PayoutWorker {
   }
 
   public int runOnce() {
-    List<PayoutRepository.PayoutClaim> claims =
-      payouts.claim(workerId, 5, Duration.ofSeconds(30));
+    return runOnce(5, Duration.ofSeconds(30));
+  }
 
+  public int runOnce(int batchSize, Duration lease) {
+    var claims = payouts.claim(workerId, batchSize, lease);
     int confirmed = 0;
+
     for (var claim : claims) {
       try {
         if (!payouts.stillOwned(claim)) {
@@ -39,39 +37,24 @@ public class PayoutWorker {
         }
 
         BurnEvent burn = claim.burn();
+
         if (burns.halted(burn.chainId(), burn.contract())) {
           continue;
         }
 
-        // RPC calls occur outside any
-        // PostgreSQL transaction.
         verifier.verify(burn);
 
-        if (!payouts.stillOwned(claim)) {
+        if (!payouts.stillOwned(claim) || burns.halted(burn.chainId(), burn.contract())) {
           continue;
         }
 
-        if (burns.halted(burn.chainId(), burn.contract())) {
-          continue;
-        }
-
-        // Only the bank can guarantee
-        // receiver-side payout idempotency.
         String receipt = banking.pay(claim);
 
         if (payouts.markAcknowledged(claim, receipt)) {
           confirmed++;
         }
-
-      } catch (RuntimeException ex) {
-
-        // A timeout does not mean the
-        // bank failed to execute payment.
-        // Retry uses the same payout ID.
-        payouts.retry(
-          claim,
-          ex.getMessage() == null ? "Payout outcome unknown" : ex.getMessage()
-        );
+      } catch (RuntimeException exception) {
+        payouts.retry(claim, exception.getMessage() == null ? "Payout outcome unknown" : exception.getMessage());
       }
     }
 

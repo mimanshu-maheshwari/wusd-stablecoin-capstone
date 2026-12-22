@@ -1,85 +1,98 @@
 package com.mm.wusd.bridge.besu;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-
-import java.io.IOException;
 import java.math.BigInteger;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+
+import com.mm.wusd.bridge.resilience.Dependency;
+import com.mm.wusd.bridge.resilience.DependencyExecutor;
+import com.mm.wusd.bridge.resilience.ResilientHttp;
+
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class BesuRpcClient {
 
+  private static final Set<String> RETRYABLE_READS = Set.of(
+      "eth_chainId", "eth_getTransactionCount", "eth_gasPrice", "eth_getBalance", "eth_getTransactionByHash",
+      "eth_getTransactionReceipt", "eth_getBlockByNumber", "eth_blockNumber", "eth_getLogs", "eth_call", "eth_getCode");
+
   private final URI endpoint;
   private final JsonMapper mapper;
-  private final HttpClient http;
+  private final ResilientHttp http;
 
-  public BesuRpcClient(@Value("${wusd.besu.rpc-url:http://localhost:8545}") String endpoint,
-                       JsonMapper mapper) {
+  public BesuRpcClient(String endpoint, JsonMapper mapper) {
+    this(endpoint, mapper, new ResilientHttp(null, Duration.ofSeconds(2), Duration.ofSeconds(5)));
+  }
 
+  @Autowired
+  public BesuRpcClient(@Value("${wusd.besu.rpc-url:http://localhost:8545}") String endpoint, JsonMapper mapper,
+      @Value("${wusd.resilience.timeouts.besu-connect-ms:2000}") long connectMs,
+      @Value("${wusd.resilience.timeouts.besu-request-ms:7000}") long requestMs,
+      ObjectProvider<DependencyExecutor> executor) {
+
+    this(endpoint, mapper,
+        new ResilientHttp(executor.getIfAvailable(), Duration.ofMillis(connectMs), Duration.ofMillis(requestMs)));
+  }
+
+  private BesuRpcClient(String endpoint, JsonMapper mapper, ResilientHttp http) {
     this.endpoint = URI.create(endpoint);
     this.mapper = mapper;
-
-    this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    this.http = http;
   }
 
   public JsonNode call(String method, List<?> params) {
+    boolean broadcast = "eth_sendRawTransaction".equals(method);
+    boolean retryableRead = RETRYABLE_READS.contains(method);
+    Dependency dependency = broadcast ? Dependency.BESU_BROADCAST : Dependency.BESU_READ;
+
+    return http.execute(dependency, retryableRead, timeout -> performCall(method, params, timeout));
+  }
+
+  private JsonNode performCall(String method, List<?> params, Duration timeout) {
+    String body = mapper.writeValueAsString(Map.of("jsonrpc", "2.0", "id", 1, "method", method, "params", params));
+
+    var request = HttpRequest.newBuilder(endpoint).timeout(timeout)
+        .header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+
+    java.net.http.HttpResponse<String> response;
 
     try {
-      String body = mapper.writeValueAsString(
-        Map.of(
-          "jsonrpc", "2.0",
-          "id", 1,
-          "method", method,
-          "params", params
-        )
-      );
-
-      HttpRequest request =
-        HttpRequest.newBuilder(endpoint)
-          .timeout(Duration.ofSeconds(5))
-          .header( "Content-Type", "application/json")
-          .POST(HttpRequest.BodyPublishers.ofString(body))
-          .build();
-
-      HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-
-      if (response.statusCode() != 200) {
-        throw new RpcTransportException("Unexpected HTTP status " + response.statusCode());
-      }
-
-      JsonNode document = mapper.readTree(response.body());
-
-      JsonNode error = document.get("error");
-
-      if (error != null && !error.isNull()) {
-        throw new RpcResponseException("JSON-RPC error: " + error);
-      }
-
-      JsonNode result = document.get("result");
-
-      if (result == null) {
-        throw new RpcTransportException("JSON-RPC response has no result");
-      }
-
-      return result;
-
-    } catch (IOException ex) {
-      throw new RpcTransportException("RPC transport outcome unknown", ex);
-
-    } catch (InterruptedException ex) {
-      Thread.currentThread().interrupt();
-
-      throw new RpcTransportException("RPC interrupted; outcome unknown", ex);
+      response = http.send(request);
+    } catch (IllegalStateException exception) {
+      throw new RpcTransportException("RPC transport outcome unknown", exception);
     }
+
+    if (response.statusCode() != 200) {
+      throw new RpcTransportException("Unexpected HTTP status " + response.statusCode(),
+          ResilientHttp.unexpectedStatus(response.statusCode()));
+    }
+
+    JsonNode document = mapper.readTree(response.body());
+    JsonNode error = document.get("error");
+
+    if (error != null && !error.isNull()) {
+      throw new RpcResponseException("JSON-RPC error: " + error);
+    }
+
+    JsonNode result = document.get("result");
+
+    if (result == null) {
+      throw new RpcTransportException("JSON-RPC response has no result");
+    }
+
+    return result;
   }
 
   public long chainId() {

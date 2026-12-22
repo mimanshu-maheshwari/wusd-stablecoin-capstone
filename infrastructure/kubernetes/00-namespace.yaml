@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wusd
+  labels:
+    app.kubernetes.io/part-of: wusd-capstone
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bridge
+  namespace: wusd
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bank
+  namespace: wusd
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: audit
+  namespace: wusd
+automountServiceAccountToken: false

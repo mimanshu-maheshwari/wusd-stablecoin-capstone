@@ -1,38 +1,28 @@
 package com.mm.wusd.bridge.settlement;
 
-import org.springframework.stereotype.Service;
-
 import java.time.Duration;
-import java.util.List;
 import java.util.UUID;
+
+import org.springframework.stereotype.Service;
 
 @Service
 public class CoreBankingNoticeWorker {
 
   private final CoreBankingNoticeRepository repository;
   private final CoreBankingSettlementClient client;
+  private final String workerId = "bank-notifier-" + UUID.randomUUID();
 
-  private final String workerId =
-    "bank-notifier-" + UUID.randomUUID();
-
-  public CoreBankingNoticeWorker(
-    CoreBankingNoticeRepository repository,
-    CoreBankingSettlementClient client
-  ) {
-
+  public CoreBankingNoticeWorker(CoreBankingNoticeRepository repository, CoreBankingSettlementClient client) {
     this.repository = repository;
     this.client = client;
   }
 
   public int runOnce() {
+    return runOnce(10, Duration.ofSeconds(30));
+  }
 
-    List<SettlementNotice> claims =
-      repository.claim(
-        workerId,
-        10,
-        Duration.ofSeconds(30)
-      );
-
+  public int runOnce(int batchSize, Duration lease) {
+    var claims = repository.claim(workerId, batchSize, lease);
     int acknowledged = 0;
 
     for (SettlementNotice notice : claims) {
@@ -42,19 +32,12 @@ public class CoreBankingNoticeWorker {
         if (repository.markAcknowledged(notice)) {
           acknowledged++;
         }
-
-      } catch (RuntimeException ex) {
-
-        repository.scheduleRetry(
-          notice,
-          ex.getMessage() == null
-          ? "Unknown acknowledgment failure"
-          : ex.getMessage()
-        );
+      } catch (RuntimeException exception) {
+        repository.scheduleRetry(notice,
+            exception.getMessage() == null ? "Unknown acknowledgment failure" : exception.getMessage());
       }
     }
 
     return acknowledged;
   }
 }
-

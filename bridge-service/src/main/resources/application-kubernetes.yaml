@@ -1,0 +1,82 @@
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: ${WUSD_DB_POOL_MAX:8}
+      minimum-idle: ${WUSD_DB_POOL_MIN:2}
+
+  flyway:
+    enabled: ${SPRING_FLYWAY_ENABLED:false}
+    clean-disabled: true
+
+  threads:
+    virtual:
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:false}
+
+  kafka:
+    listener:
+      auto-startup: ${WUSD_KAFKA_AUTO_STARTUP:true}
+      concurrency: ${WUSD_KAFKA_CONCURRENCY:2}
+
+  lifecycle:
+    timeout-per-shutdown-phase: ${WUSD_SHUTDOWN_PHASE_TIMEOUT:30s}
+
+  main:
+    keep-alive: ${SPRING_MAIN_KEEP_ALIVE:true}
+
+server:
+  shutdown: graceful
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+        liveness:
+          include: livenessState
+
+logging:
+  level:
+    root: INFO
+    org.springframework.transaction.interceptor: INFO
+    org.springframework.jdbc.datasource.DataSourceTransactionManager: INFO
+
+wusd:
+  core-banking:
+    operation-token: ${WUSD_BANK_OPERATION_TOKEN:}
+
+  outbox:
+    worker:
+      enabled: false
+
+  burn:
+    indexer:
+      enabled: false
+    payout:
+      enabled: false
+
+  cluster-workers:
+    enabled: ${WUSD_CLUSTER_WORKERS_ENABLED:false}
+    private-key: ${WUSD_MINT_PRIVATE_KEY:}
+    mint-poll-ms: ${WUSD_CLUSTER_MINT_POLL_MS:500}
+    burn-poll-ms: ${WUSD_CLUSTER_BURN_POLL_MS:1000}
+    payout-poll-ms: ${WUSD_CLUSTER_PAYOUT_POLL_MS:1000}
+    notice-poll-ms: ${WUSD_CLUSTER_NOTICE_POLL_MS:1000}
+
+  concurrency:
+    enabled: ${WUSD_CONCURRENCY_ENABLED:true}
+    mint: ${WUSD_CONCURRENCY_MINT:4}
+    burn: ${WUSD_CONCURRENCY_BURN:1}
+    payout: ${WUSD_CONCURRENCY_PAYOUT:2}
+    audit: ${WUSD_CONCURRENCY_AUDIT:1}
+    shutdown-seconds: ${WUSD_CONCURRENCY_SHUTDOWN_SECONDS:10}
+
+  resilience:
+    enabled: ${WUSD_RESILIENCE_ENABLED:true}
+    dependency-concurrency: ${WUSD_RESILIENCE_DEPENDENCY_CONCURRENCY:6}
+    requests-per-second: ${WUSD_RESILIENCE_REQUESTS_PER_SECOND:50}
+
+  audit:
+    cutoff-lag-seconds: ${WUSD_AUDIT_CUTOFF_LAG_SECONDS:300}

@@ -1,91 +1,83 @@
 package com.mm.wusd.bridge.burn;
 
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpRequest;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+
+import com.mm.wusd.bridge.resilience.Dependency;
+import com.mm.wusd.bridge.resilience.DependencyExecutor;
+import com.mm.wusd.bridge.resilience.ResilientHttp;
+
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 @Component
 public class CoreBankingPayoutClient {
 
-  private final HttpClient client;
+  private final ResilientHttp http;
   private final JsonMapper mapper;
   private final URI baseUri;
+  private final String operationToken;
 
-  public CoreBankingPayoutClient(
-    JsonMapper mapper,
-    @Value(
-      "${wusd.core-banking.payout-url:" +
-      "http://127.0.0.1:9095/api/v1/fiat-payouts/}"
-    ) String url
-  ) {
-
-    this.mapper = mapper;
-    this.baseUri = URI.create(url.endsWith("/") ? url : url + "/");
-
-    this.client = HttpClient.newBuilder().connectTimeout(
-      Duration.ofSeconds(2)).build();
+  public CoreBankingPayoutClient(JsonMapper mapper, String url) {
+    this(mapper, url, "", new ResilientHttp(null, Duration.ofSeconds(2), Duration.ofSeconds(5)));
   }
 
-  public String pay(
-    PayoutRepository.PayoutClaim claim
-  ) {
+  @Autowired
+  public CoreBankingPayoutClient(JsonMapper mapper,
+      @Value("${wusd.core-banking.payout-url:http://127.0.0.1:9095/api/v1/fiat-payouts/}") String url,
+      @Value("${wusd.core-banking.operation-token:}") String operationToken,
+      @Value("${wusd.resilience.timeouts.bank-connect-ms:2000}") long connectMs,
+      @Value("${wusd.resilience.timeouts.bank-request-ms:7000}") long requestMs,
+      ObjectProvider<DependencyExecutor> executor) {
 
+    this(mapper, url, operationToken,
+        new ResilientHttp(executor.getIfAvailable(), Duration.ofMillis(connectMs), Duration.ofMillis(requestMs)));
+  }
+
+  private CoreBankingPayoutClient(JsonMapper mapper, String url, String operationToken, ResilientHttp http) {
+    this.mapper = mapper;
+    this.baseUri = URI.create(url.endsWith("/") ? url : url + "/");
+    this.operationToken = operationToken;
+    this.http = http;
+  }
+
+  public String pay(PayoutRepository.PayoutClaim claim) {
     BurnEvent burn = claim.burn();
 
-    Map<String, Object> body = new LinkedHashMap<>();
+    String json = mapper.writeValueAsString(Map.of("burnId", burn.burnId(), "payoutReference", burn.payoutReference(),
+        "wallet", burn.wallet(), "amountUnits", burn.amountUnits()));
 
-    body.put("payoutId", claim.payoutId());
-    body.put("chainId", burn.chainId());
-    body.put("burnId", burn.burnId());
-    body.put("transactionHash", burn.transactionHash());
-    body.put("payoutReference", burn.payoutReference());
-    body.put("bankDestinationToken", claim.bankDestinationToken());
-    body.put("amountUnits", burn.amountUnits().toString());
+    String encodedId = URLEncoder.encode(claim.payoutId(), StandardCharsets.UTF_8);
 
-    try {
-      String json = mapper.writeValueAsString(body);
+    return http.execute(Dependency.BANK_PAYOUT, false, timeout -> {
+      var builder = HttpRequest.newBuilder(baseUri.resolve(encodedId)).timeout(timeout)
+          .header("Content-Type", "application/json")
+          .header("Idempotency-Key", claim.payoutId());
 
-      // The payout ID is used as a logical API ID.
-      // The banking API must accept its encoded form.
-      String encodedId = java.net.URLEncoder.encode(
-        claim.payoutId(),
-        java.nio.charset.StandardCharsets.UTF_8
-      );
+      if (!operationToken.isBlank()) {
+        builder.header("Authorization", "Bearer " + operationToken);
+      }
 
-      HttpRequest request = HttpRequest.newBuilder(
-        baseUri.resolve(encodedId)).timeout(Duration.ofSeconds(5)).header(
-        "Content-Type", "application/json").header(
-        "Idempotency-Key",
-        claim.payoutId()
-      ).PUT(HttpRequest.BodyPublishers.ofString(json)).build();
-
-      HttpResponse<String> response = client.send(
-        request,
-        HttpResponse.BodyHandlers.ofString()
-      );
+      var response = http.send(builder.PUT(HttpRequest.BodyPublishers.ofString(json)).build());
 
       if (response.statusCode() != 200) {
-        throw new IllegalStateException(
-          "Payout outcome not confirmed: HTTP " + response.statusCode());
+        throw ResilientHttp.unexpectedStatus(response.statusCode());
       }
 
       JsonNode result = mapper.readTree(response.body());
 
-      if (!claim.payoutId().equals(
-        result.path("payoutId").asString()) || !"SETTLED".equals(result.path(
-        "status").asString()) || !burn.amountUnits().toString().equals(
-        result.path("amountUnits").asString())) {
-
+      if (!claim.payoutId().equals(result.path("payoutId").asString())
+          || !"SETTLED".equals(result.path("status").asString())
+          || !burn.amountUnits().toString().equals(result.path("amountUnits").asString())) {
         throw new IllegalStateException("Bank payout response mismatch");
       }
 
@@ -96,14 +88,6 @@ public class CoreBankingPayoutClient {
       }
 
       return receipt;
-
-    } catch (IOException ex) {
-      throw new IllegalStateException("Banking payout outcome unknown", ex);
-
-    } catch (InterruptedException ex) {
-      Thread.currentThread().interrupt();
-
-      throw new IllegalStateException("Banking payout interrupted", ex);
-    }
+    });
   }
 }

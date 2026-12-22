@@ -1,0 +1,257 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: wusd
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: wusd
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bridge-db-ingress
+  namespace: wusd
+spec:
+  podSelector:
+    matchLabels:
+      app: bridge-db
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [bridge, bridge-migrate, independent-audit]
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bank-db-ingress
+  namespace: wusd
+spec:
+  podSelector:
+    matchLabels:
+      app: bank-db
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: bank
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bridge-egress
+  namespace: wusd
+spec:
+  podSelector:
+    matchLabels:
+      app: bridge
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: bridge-db
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: kafka
+      ports:
+        - { protocol: TCP, port: 9092 }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: bank
+      ports:
+        - { protocol: TCP, port: 8090 }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: toxiproxy
+      ports:
+        - { protocol: TCP, port: 8666 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bank-network
+  namespace: wusd
+spec:
+  podSelector:
+    matchLabels:
+      app: bank
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [bridge, independent-audit]
+      ports:
+        - { protocol: TCP, port: 8090 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: bank-db
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: kafka
+      ports:
+        - { protocol: TCP, port: 9092 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-network
+  namespace: wusd
+spec:
+  podSelector:
+    matchLabels:
+      app: kafka
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [bridge, bank, kafka]
+      ports:
+        - { protocol: TCP, port: 9092 }
+        - { protocol: TCP, port: 9093 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: kafka
+      ports:
+        - { protocol: TCP, port: 9092 }
+        - { protocol: TCP, port: 9093 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: besu-ingress
+  namespace: wusd
+spec:
+  podSelector:
+    matchLabels:
+      app: besu
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [toxiproxy, independent-audit]
+      ports:
+        - { protocol: TCP, port: 8545 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toxiproxy-network
+  namespace: wusd
+spec:
+  podSelector:
+    matchLabels:
+      app: toxiproxy
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: bridge
+      ports:
+        - { protocol: TCP, port: 8666 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: besu
+      ports:
+        - { protocol: TCP, port: 8545 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: migration-egress
+  namespace: wusd
+spec:
+  podSelector:
+    matchLabels:
+      app: bridge-migrate
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: bridge-db
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: audit-egress
+  namespace: wusd
+spec:
+  podSelector:
+    matchLabels:
+      app: independent-audit
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: bridge-db
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: bank
+      ports:
+        - { protocol: TCP, port: 8090 }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: besu
+      ports:
+        - { protocol: TCP, port: 8545 }
