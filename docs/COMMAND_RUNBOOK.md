@@ -123,6 +123,64 @@ Run from the repository root. Source `scripts/wusd-dev.sh` if the `wusd-*` helpe
 | Inspect a transaction receipt | `wusd-rpc eth_getTransactionReceipt '["0xYOUR_TX_HASH"]'` | Receipt status and logs. A result of `null` means this RPC endpoint has no receipt for the hash. |
 | Find the latest local audit report | `ls -td test-reports/audit-*/ \| head -n 1` | Open `summary.tsv` in the printed directory. |
 
+## Full local round trip
+
+Run the [end-to-end rehearsal script](../scripts/run-local-e2e.sh) from the repository root in WSL Bash. It uses Java 25, Docker, Foundry, curl, jq, OpenSSL, Python 3, and the Foundry libraries described in the [WSL handbook](WSL_DEVELOPMENT.md). Docker uses the repository's Besu and Kafka image versions and PostgreSQL 17.
+
+```bash
+bash scripts/wsl-doctor.sh
+# On a fresh checkout, run bash scripts/wsl-setup.sh to restore Foundry libraries.
+bash scripts/run-local-e2e.sh
+```
+
+This is the simulated $2.50 deposit, mint, burn, and payout rehearsal. The script starts private PostgreSQL, Kafka, and Besu containers with ports bound to localhost, builds and launches both Spring Boot apps, and uses a new funded account created for the run. It prints its evidence directory under `/tmp/wusd-e2e.*` and removes its app processes, containers, and temporary node key on exit.
+
+### What the rehearsal does
+
+1. Start two PostgreSQL instances, Kafka with separate host and container listeners, and one Besu validator on chain ID `1337`. Confirm blocks advance and create the `fiat.deposited.v1` topic.
+2. Deploy `WUSD` using `forge create` with the disposable account as administrator and minter. Record the contract address, deployment transaction, and deployment block.
+3. Start the bank with its outbox enabled and the bridge with `WUSD_CLUSTER_WORKERS_ENABLED=true`. Both use the temporary Kafka broker and their own databases. Wait for both health endpoints to return `UP`.
+4. Initialize the two bridge cursors after Flyway completes. Use the signer's **pending** nonce and the actual deployment block. The script runs the following against the disposable bridge database. Its lowercase variables come from the verified deployment, so there are no addresses or nonce values to copy from a previous run:
+
+   ```bash
+   init_nonce=$(cast nonce "$wallet" --block pending --rpc-url "$rpc")
+   docker exec -i "$bridge_db" psql -X -v ON_ERROR_STOP=1 -U wusd -d wusd <<SQL
+   INSERT INTO signer_nonce_cursor (chain_id, signer_address, next_nonce)
+   VALUES (1337, '$wallet', $init_nonce);
+   INSERT INTO burn_scan_cursor (chain_id, contract_address, deployment_block, next_block)
+   VALUES (1337, '$contract', $deploy_block, $deploy_block);
+   SQL
+   ```
+
+5. Post a deposit of USD `2.50` to the bank's `/api/v1/fiat-deposits` endpoint. Wait for the holder's on-chain balance to reach `2500000` base units, one bank mint settlement notice to appear, and the bridge notice status to reach `ACKED`.
+6. Generate a burn ID and payout reference, then record matching authorization on **both** sides. The bank uses its authenticated API. The bridge uses a test fixture in its disposable database:
+
+   ```bash
+   authorization=$(jq -nc --arg burn "$burn_id" --arg ref "$payout" \
+     --arg wallet "$wallet" --argjson amount "$amount" \
+     '{burnId:$burn,payoutReference:$ref,wallet:$wallet,amountUnits:$amount}')
+   curl -fsS --max-time 10 -H "Authorization: Bearer $token" \
+     -H 'Content-Type: application/json' --data "$authorization" \
+     "$bank/api/v1/payout-authorizations"
+
+   docker exec -i "$bridge_db" psql -X -v ON_ERROR_STOP=1 -U wusd -d wusd <<SQL
+   INSERT INTO redemption_authorization
+     (chain_id, contract_address, payout_reference, wallet_address, amount_units, bank_destination_token)
+   VALUES (1337, '$contract', '$payout', '$wallet', $amount, 'e2e-destination');
+   SQL
+   ```
+
+7. Send the burn transaction from the funded holder account:
+
+   ```bash
+   cast send "$contract" 'requestBurn(bytes32,bytes32,uint256)' "$burn_id" "$payout" "$amount" \
+     --rpc-url "$rpc" --private-key "$key" --legacy --json
+   ```
+
+   Check that the burn receipt succeeds, the bridge reports an `ACKED` payout, and the bank records exactly one `BURN_PAYOUT_DEBIT` for the reference and amount. The wallet balance and total supply should both be zero.
+
+A successful run ends with `Full run exit=0`. Open `summary.txt` in the printed directory for ledger counts and transaction IDs, `deposit.json` for the bank receipt, and `burn-receipt.json` for the chain receipt. If a readiness or settlement check times out, inspect `bank.log`, `bridge.log`, and the matching container log there.
+
 ## Milestone recipes
 
 ### Kubernetes deployment and scaling
