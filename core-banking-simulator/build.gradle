@@ -8,17 +8,16 @@ group = 'com.mm.wusd'
 version = '0.0.1-SNAPSHOT'
 
 java {
-  toolchain {
-    languageVersion = JavaLanguageVersion.of(25)
-  }
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
 }
 
 repositories {
-  mavenCentral()
+    mavenCentral()
 }
 
 dependencies {
-
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
@@ -27,9 +26,12 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.bouncycastle:bcprov-jdk18on:1.83'
 
+    implementation 'io.micrometer:micrometer-java21'
+    implementation 'io.opentelemetry:opentelemetry-api'
+
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
-
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.testcontainers:testcontainers:2.0.5'
@@ -40,9 +42,12 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+
     systemProperty 'user.timezone', 'UTC'
+    systemProperty 'wusd.observability.enabled', 'false'
+
     testLogging {
-      events 'passed', 'failed', 'skipped'
+        events 'passed', 'failed', 'skipped'
         exceptionFormat 'full'
     }
 }

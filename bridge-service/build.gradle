@@ -20,7 +20,6 @@ repositories {
 def resilience4jVersion = '2.4.0'
 
 dependencies {
-
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
@@ -32,9 +31,7 @@ dependencies {
     implementation 'org.web3j:utils:4.14.0'
     implementation 'org.web3j:abi:4.14.0'
 
-    implementation platform(
-        "io.github.resilience4j:resilience4j-bom:${resilience4jVersion}"
-    )
+    implementation platform("io.github.resilience4j:resilience4j-bom:${resilience4jVersion}")
 
     implementation 'io.github.resilience4j:resilience4j-circuitbreaker'
     implementation 'io.github.resilience4j:resilience4j-retry'
@@ -43,13 +40,16 @@ dependencies {
     implementation 'io.github.resilience4j:resilience4j-timelimiter'
     implementation 'io.github.resilience4j:resilience4j-micrometer'
 
+    implementation 'io.micrometer:micrometer-java21'
+    implementation 'io.opentelemetry:opentelemetry-api'
+
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
-
     testImplementation 'org.springframework.kafka:spring-kafka-test'
 
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
@@ -67,6 +67,7 @@ tasks.named('test') {
     systemProperty 'wusd.incident.enabled', 'false'
     systemProperty 'wusd.concurrency.enabled', 'false'
     systemProperty 'wusd.resilience.enabled', 'false'
+    systemProperty 'wusd.observability.enabled', 'false'
 
     maxParallelForks = 1
 

@@ -1,0 +1,22 @@
+ARG BASE_IMAGE=wusd-bridge:lesson22-base
+
+FROM ${BASE_IMAGE}
+
+COPY --chown=10001:10001 opentelemetry-javaagent.jar /opt/otel/opentelemetry-javaagent.jar
+
+ENV JDK_JAVA_OPTIONS="-javaagent:/opt/otel/opentelemetry-javaagent.jar" \
+  OTEL_INSTRUMENTATION_COMMON_DEFAULT_ENABLED=false \
+  OTEL_INSTRUMENTATION_OPENTELEMETRY_API_ENABLED=true \
+  OTEL_TRACES_EXPORTER=otlp \
+  OTEL_METRICS_EXPORTER=none \
+  OTEL_LOGS_EXPORTER=none \
+  OTEL_PROPAGATORS=tracecontext \
+  OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+  OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 \
+  OTEL_TRACES_SAMPLER=parentbased_traceidratio \
+  OTEL_TRACES_SAMPLER_ARG=0.10 \
+  OTEL_BSP_MAX_QUEUE_SIZE=2048 \
+  OTEL_BSP_MAX_EXPORT_BATCH_SIZE=512 \
+  OTEL_BSP_EXPORT_TIMEOUT=5000
+
+USER 10001:10001

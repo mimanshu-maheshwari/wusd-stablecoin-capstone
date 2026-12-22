@@ -1,0 +1,43 @@
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+  metrics:
+    tags:
+      service: ${spring.application.name}
+      pod: ${POD_NAME:local}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        hikaricp.connections.acquire: true
+      slo:
+        http.server.requests: 50ms,100ms,250ms,500ms,1s,5s,10s
+
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+  level:
+    root: "OFF"
+    com.mm.wusd.telemetry: ${WUSD_TELEMETRY_LOG_LEVEL:INFO}
+    com.mm.wusd.bank.BankOutboxPublisher: WARN
+
+wusd:
+  observability:
+    enabled: ${WUSD_OBSERVABILITY_ENABLED:true}
+
+    ledger:
+      enabled: ${WUSD_LEDGER_METRICS_ENABLED:true}
+      poll-ms: ${WUSD_LEDGER_POLL_MS:15000}
+      measures: >-
+        bank_outbox_backlog,bank_outbox_oldest_age_seconds,bank_outbox_published_5m,
+        bank_deposits_posted_5m,bank_payouts_posted_5m,
+        db_connections,db_deadlocks_since_reset,db_waiting_database_locks

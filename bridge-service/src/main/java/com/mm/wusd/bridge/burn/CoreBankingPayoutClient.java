@@ -11,6 +11,8 @@ import com.mm.wusd.bridge.resilience.Dependency;
 import com.mm.wusd.bridge.resilience.DependencyExecutor;
 import com.mm.wusd.bridge.resilience.ResilientHttp;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,10 +39,11 @@ public class CoreBankingPayoutClient {
       @Value("${wusd.core-banking.operation-token:}") String operationToken,
       @Value("${wusd.resilience.timeouts.bank-connect-ms:2000}") long connectMs,
       @Value("${wusd.resilience.timeouts.bank-request-ms:7000}") long requestMs,
-      ObjectProvider<DependencyExecutor> executor) {
+      ObjectProvider<DependencyExecutor> executor, ObjectProvider<MeterRegistry> meters) {
 
     this(mapper, url, operationToken,
-        new ResilientHttp(executor.getIfAvailable(), Duration.ofMillis(connectMs), Duration.ofMillis(requestMs)));
+        new ResilientHttp(executor.getIfAvailable(), Duration.ofMillis(connectMs), Duration.ofMillis(requestMs),
+            meters.getIfAvailable()));
   }
 
   private CoreBankingPayoutClient(JsonMapper mapper, String url, String operationToken, ResilientHttp http) {
@@ -60,8 +63,7 @@ public class CoreBankingPayoutClient {
 
     return http.execute(Dependency.BANK_PAYOUT, false, timeout -> {
       var builder = HttpRequest.newBuilder(baseUri.resolve(encodedId)).timeout(timeout)
-          .header("Content-Type", "application/json")
-          .header("Idempotency-Key", claim.payoutId());
+          .header("Content-Type", "application/json").header("Idempotency-Key", claim.payoutId());
 
       if (!operationToken.isBlank()) {
         builder.header("Authorization", "Bearer " + operationToken);

@@ -1,0 +1,50 @@
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+  metrics:
+    tags:
+      service: ${spring.application.name}
+      pod: ${POD_NAME:local}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        wusd.dependency.attempt: true
+        hikaricp.connections.acquire: true
+      slo:
+        http.server.requests: 50ms,100ms,250ms,500ms,1s,5s,10s
+
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+  level:
+    root: "OFF"
+    com.mm.wusd.telemetry: ${WUSD_TELEMETRY_LOG_LEVEL:INFO}
+    com.mm.wusd.bridge.kafka.KafkaErrorHandlingConfig: WARN
+    com.mm.wusd.bridge.resilience.DependencyPolicies: WARN
+
+wusd:
+  observability:
+    enabled: ${WUSD_OBSERVABILITY_ENABLED:true}
+
+    ledger:
+      enabled: ${WUSD_LEDGER_METRICS_ENABLED:false}
+      poll-ms: ${WUSD_LEDGER_POLL_MS:15000}
+      measures: >-
+        mint_backlog,mint_oldest_age_seconds,mint_verified_5m,
+        payout_backlog,payout_oldest_age_seconds,payout_acknowledged_5m,
+        burn_observed,burn_quarantined,burn_unresolved_age_seconds,burn_halted_cursors,
+        notice_backlog,notice_oldest_age_seconds,
+        audit_latest_pass,audit_latest_pending,audit_latest_exceptions,audit_latest_blocked,
+        audit_latest_run_timestamp_seconds,audit_latest_cutoff_timestamp_seconds,audit_findings,
+        audit_pending,audit_open_cases,incident_unresolved,incident_awaiting_approval,
+        remediation_uncertain,db_connections,db_deadlocks_since_reset,db_waiting_database_locks

@@ -73,3 +73,4 @@ infrastructure/besu/besu-test-network/
 !.env.example
 
 test-reports
+performance/results

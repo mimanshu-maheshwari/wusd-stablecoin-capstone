@@ -1,0 +1,19 @@
+spec:
+  template:
+    spec:
+      containers:
+        - name: bridge
+          image: wusd-bridge:lesson22
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: kubernetes,observability
+            - name: WUSD_LEDGER_METRICS_ENABLED
+              value: "false"
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: OTEL_SERVICE_NAME
+              value: wusd-bridge
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "service.namespace=wusd,k8s.namespace.name=wusd,k8s.pod.name=$(POD_NAME),service.instance.id=$(POD_NAME),deployment.environment.name=local"

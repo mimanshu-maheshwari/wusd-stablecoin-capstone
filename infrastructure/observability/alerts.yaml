@@ -1,0 +1,172 @@
+groups:
+  - name: wusd-availability
+    rules:
+      - alert: BridgeReplicaUnavailable
+        expr: count(up{job="bridge"} == 1) < 3 or absent(up{job="bridge"})
+        for: 60s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fewer than three bridge replicas are scrapeable"
+          action: "Check pod status, readiness, DNS and Prometheus connectivity."
+
+      - alert: BridgeLedgerObserverUnavailable
+        expr: up{job="bridge-ledger"} == 0 or absent(up{job="bridge-ledger"})
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Bridge financial metrics observer is unavailable"
+          action: "Do not interpret missing financial measurements as a healthy ledger."
+
+      - alert: LedgerSamplingUnavailable
+        expr: wusd_ledger_sample_success{job=~"bank|bridge-ledger"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Database aggregate snapshot is unavailable"
+          action: "Check database connection, query timeout and observer credentials."
+
+      - alert: LedgerSnapshotStale
+        expr: time() - wusd_ledger_last_success_timestamp_seconds{job=~"bank|bridge-ledger"} > 60
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Financial monitoring snapshot is stale"
+          action: "Investigate sampling before interpreting financial metrics."
+
+      - alert: BankMetricsUnavailable
+        expr: absent(wusd_ledger_sample_success{job="bank"})
+        for: 60s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Bank financial monitoring series are missing"
+          action: "Verify the bank observer configuration and scrape target."
+
+      - alert: BridgeLedgerMetricsMissing
+        expr: absent(wusd_ledger_sample_success{job="bridge-ledger"})
+        for: 60s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Bridge financial monitoring series are missing"
+          action: "Check the observer profile, database permissions and metric configuration."
+
+  - name: wusd-financial
+    rules:
+      - alert: MintBacklogTooOld
+        expr: wusd_ledger_mint_oldest_age_seconds{job="bridge-ledger"} > 120
+        for: 60s
+        labels:
+          severity: warning
+        annotations:
+          summary: "An outstanding mint obligation is older than two minutes"
+          action: "Check Besu, signed attempts, nonce reservations and expired worker leases."
+
+      - alert: PayoutBacklogTooOld
+        expr: wusd_ledger_payout_oldest_age_seconds{job="bridge-ledger"} > 120
+        for: 60s
+        labels:
+          severity: warning
+        annotations:
+          summary: "An outstanding payout obligation is delayed"
+          action: "Check the burn verification path and original bank idempotency key."
+
+      - alert: BankOutboxBacklogTooOld
+        expr: wusd_ledger_bank_outbox_oldest_age_seconds{job="bank"} > 60
+        for: 60s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Authoritative bank events are waiting for publication"
+          action: "Inspect Kafka availability and bank publisher capacity."
+
+      - alert: IndependentAuditBlocked
+        expr: wusd_ledger_audit_latest_blocked{job="bridge-ledger"} == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "Independent evidence collection or evaluation is blocked"
+          action: "Inspect the bank and canonical chain evidence sources. Do not declare reconciliation successful."
+
+      - alert: IndependentAuditExceptions
+        expr: wusd_ledger_audit_latest_exceptions{job="bridge-ledger"} == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "Independent audit detected financial exceptions"
+          action: "Preserve evidence and initiate the controlled incident workflow."
+
+      - alert: IndependentAuditStale
+        expr: time() - wusd_ledger_audit_latest_cutoff_timestamp_seconds{job="bridge-ledger"} > 660
+        for: 60s
+        labels:
+          severity: critical
+        annotations:
+          summary: "No sufficiently recent independent audit coverage"
+          action: "Check CronJob scheduling, evidence cutoff and Job completion."
+
+      - alert: BurnQuarantined
+        expr: wusd_ledger_burn_quarantined{job="bridge-ledger"} > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "A burn event requires investigation"
+          action: "Check the bank redemption authorization. Never bypass quarantine to improve throughput."
+
+      - alert: BurnIndexerHalted
+        expr: wusd_ledger_burn_halted_cursors{job="bridge-ledger"} > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Burn indexing is halted"
+          action: "Investigate the canonical chain and cursor state."
+
+      - alert: RemediationOutcomeUncertain
+        expr: wusd_ledger_remediation_uncertain{job="bridge-ledger"} > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "A controlled remediation has an uncertain outcome"
+          action: "Use the maker-checker investigation procedure. Do not execute a new financial operation automatically."
+
+  - name: wusd-performance
+    rules:
+      - alert: HighDependencyLatency
+        expr: histogram_quantile(0.95, sum by (le, dependency) (rate(wusd_dependency_attempt_seconds_bucket[5m]))) > 4
+        for: 60s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Dependency p95 exceeds four seconds"
+          action: "Check Besu or banking dependency latency and circuit state."
+
+      - alert: HikariConnectionStarvation
+        expr: hikaricp_connections_pending{job=~"bridge|bank"} > 0
+        for: 60s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Database connection acquisition is waiting"
+          action: "Inspect transaction duration, pool saturation and PostgreSQL locks."
+
+      - alert: BridgeCPUThrottling
+        expr: rate(wusd_cgroup_cpu_throttled_periods_total{job="bridge"}[5m]) / clamp_min(rate(wusd_cgroup_cpu_periods_total{job="bridge"}[5m]), 0.001) > 0.25
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Bridge container CPU throttling is elevated"
+          action: "Check CPU quotas, allocation profiles and workload admission."
+
+      - alert: KafkaConsumerLagGrowing
+        expr: sum(kafka_consumergroup_lag{consumergroup="wusd-bridge",topic="fiat.deposited.v1"}) > 1000
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka deposit consumer group has a substantial backlog"
+          action: "Compare consumer throughput, database processing latency and verified financial throughput."

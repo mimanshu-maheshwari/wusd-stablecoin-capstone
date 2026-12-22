@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bridge-ledger-observer
+  namespace: wusd
+spec:
+  selector:
+    app: bridge-ledger-observer
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bridge-ledger-observer
+  namespace: wusd
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: bridge-ledger-observer
+  template:
+    metadata:
+      labels:
+        app: bridge-ledger-observer
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: observer
+          image: wusd-bridge:lesson22
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: bridge-config
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: kubernetes,observability
+            - name: DB_USER
+              value: wusd_observer
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bridge-observer-db
+                  key: password
+            - name: SPRING_FLYWAY_ENABLED
+              value: "false"
+            - name: WUSD_KAFKA_AUTO_STARTUP
+              value: "false"
+            - name: WUSD_CLUSTER_WORKERS_ENABLED
+              value: "false"
+            - name: WUSD_CONCURRENCY_ENABLED
+              value: "false"
+            - name: WUSD_RESILIENCE_ENABLED
+              value: "false"
+            - name: WUSD_INCIDENT_ENABLED
+              value: "false"
+            - name: WUSD_AUDIT_ENABLED
+              value: "false"
+            - name: WUSD_LEDGER_METRICS_ENABLED
+              value: "true"
+            - name: WUSD_DB_POOL_MAX
+              value: "2"
+            - name: WUSD_DB_POOL_MIN
+              value: "1"
+            - name: OTEL_SDK_DISABLED
+              value: "true"
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=50"
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
