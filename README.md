@@ -1,5 +1,16 @@
 # wUSD Stablecoin Bridge
 
+[![Tutorial website status][tutorial-status]][tutorial-site]
+![Java 25](https://img.shields.io/badge/Java-25-informational)
+![Bash labs](https://img.shields.io/badge/Labs-Bash-366837)
+![Hyperledger Besu](https://img.shields.io/badge/Network-Hyperledger%20Besu-4C4BD7)
+![Kubernetes](https://img.shields.io/badge/Deployment-Kubernetes-326CE5)
+
+**[Open the interactive wUSD tutorial][tutorial-site]**
+
+[tutorial-site]: https://mimanshu-maheshwari.github.io/wusd-blockchain-tutorial/
+[tutorial-status]: https://img.shields.io/website?url=https%3A%2F%2Fmimanshu-maheshwari.github.io%2Fwusd-blockchain-tutorial%2F&label=Tutorial&up_message=up&down_message=down
+
 A Java, Spring Boot, and Hyperledger Besu capstone that models how bank deposits become wUSD and how wUSD burns become bank payouts. The banking ledger and fiat movements are simulated. The wUSD contract executes on a private Besu development network.
 
 ## How the bridge works
